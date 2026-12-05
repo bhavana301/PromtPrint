@@ -20,6 +20,8 @@ def analyse(rows):
     seen = set()
     mix = dict.fromkeys(["cache", *TIERS], 0)
     offenders = []
+    preview = []
+    preview_indices = set(random.Random(43).sample(sorted(sample), min(60, size)))
     actual_wh = optimal_wh = actual_cost = optimal_cost = 0.0
     for i, row in enumerate(rows):
         prompt = row["prompt"]
@@ -45,6 +47,9 @@ def analyse(rows):
         optimal_wh += saved_route_wh
         actual_cost += impact.tier_cost(sent, pt, ct)
         optimal_cost += 0 if repeat else impact.tier_cost(best, pt, ct)
+        if i in preview_indices:
+            preview.append({"prompt": prompt, "sent_to": sent, "better_route": best,
+                            "wasted_wh": wh - saved_route_wh})
         if best != sent:
             reasons = route["reasons"]
             if repeat:
@@ -63,6 +68,7 @@ def analyse(rows):
         "optimal": totals(optimal_wh * scale, optimal_cost * scale),
         "wasted": totals((actual_wh - optimal_wh) * scale, (actual_cost - optimal_cost) * scale),
         "pct_energy_wasted": 100 * (1 - optimal_wh / actual_wh) if actual_wh else 0,
+        "rows_preview": preview,
         "top_offenders": sorted(offenders, key=lambda item: -item["wasted_wh"])[:10],
     }
 

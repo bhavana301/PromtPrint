@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script defer src="/static/xray-fx.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
@@ -639,12 +640,17 @@ async function runXray(file){
   $('#sample').disabled = $('#upload').disabled = true;
   $('#xstatus').textContent = 'Analysing requests…';
   reportCharts.forEach(chart=>chart.destroy());
-  $('#report').replaceChildren();
+  const report = $('#report');
+  report.replaceChildren();
+  const effects = window.xrayFx?.start(report);
   try {
+    const rows = file ? parseCSV(await file.text()) : null;
+    if (rows) effects?.words(rows);
     const response = file ? await fetch('/api/xray', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({rows:parseCSV(await file.text())})}) : await fetch('/api/xray/sample');
+      body:JSON.stringify({rows})}) : await fetch('/api/xray/sample');
     if (!response.ok) throw Error('Could not analyse the log. Check the columns and token counts.');
     const d = await response.json();
+    await effects?.finish(d);
     $('#xstatus').textContent = d.rows_total>d.rows_sampled ? 'Sample of 2,000 requests. Totals scaled to the full log.' : '';
     const w = d.wasted;
     const stat = (name,value,note)=>`<div class="card kpi"><h3>${name}</h3><div class="v">${value}</div><div class="n">${note}</div></div>`;
@@ -664,6 +670,7 @@ async function runXray(file){
         <table><thead><tr><th>Prompt</th><th>Sent to</th><th>Better route</th><th>Why</th><th class="num">Wh wasted</th></tr></thead>
         <tbody>${d.top_offenders.map(r=>`<tr><td>${esc(r.prompt)}</td><td>${label(r.sent_to)}</td><td class="t-${r.better_route}">${label(r.better_route)}</td><td class="muted">${esc(r.reasons.join(' · '))}</td><td class="num">${r.wasted_wh.toFixed(4)}</td></tr>`).join('') || '<tr><td colspan="5">All requests already used the smallest suggested route.</td></tr>'}</tbody></table>
       </div>`;
+    effects?.reveal(d.rows_preview);
     mobileLabels($('#report table'));
     $('#report').querySelectorAll('.kpi .v').forEach((node,i)=>{
       const values = [w.energy_wh,w.water_l,w.carbon_g,w.cost];
@@ -687,7 +694,7 @@ async function runXray(file){
         {label:'Wh',data:[d.actual.energy_wh,d.optimal.energy_wh],backgroundColor:[col('full'),col('green')],borderRadius:5,maxBarThickness:90}]},
         options:{maintainAspectRatio:false,plugins:{legend:{display:false}}}})
     ];
-  } catch(e){ $('#xstatus').textContent = e.message; }
+  } catch(e){ effects?.cancel(); $('#xstatus').textContent = e.message; }
   finally { $('#sample').disabled = $('#upload').disabled = false; }
 }
 $('#sample').onclick = ()=>runXray();
