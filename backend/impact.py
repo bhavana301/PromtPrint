@@ -36,11 +36,14 @@ def summarize(rows: list[dict]) -> dict:
     e_pp = sum(r["energy_wh"] for r in rows)
     e_base = sum(r["baseline_energy_wh"] for r in rows)
     saved_wh = max(0.0, e_base - e_pp)
-    cache_hits = sum(1 for r in rows if r["source"].startswith("cache"))
-    mix = {"local": 0, "cache": cache_hits, "nano": 0, "mini": 0, "full": 0}
+    mix = {"local": 0, "cache": 0, "nano": 0, "mini": 0, "full": 0}
+    energy_by_route = dict.fromkeys(mix, 0.0)
     for r in rows:
-        if not r["source"].startswith("cache"):
-            mix[r["tier"]] = mix.get(r["tier"], 0) + 1
+        # Charge retries to the final route, consistent with the request log.
+        route = "cache" if r["source"].startswith("cache") else r["tier"]
+        mix[route] = mix.get(route, 0) + 1
+        energy_by_route[route] = energy_by_route.get(route, 0.0) + r["energy_wh"]
+    cache_hits = mix["cache"]
     return {
         "requests": n,
         "cost_promptprint": cost_pp,
@@ -58,4 +61,5 @@ def summarize(rows: list[dict]) -> dict:
         "generations_avoided": sum(1 - r["generations"] for r in rows),
         "escalations": sum(r["escalated"] for r in rows),
         "mix": mix,
+        "energy_wh_by_route": energy_by_route,
     }
