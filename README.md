@@ -76,3 +76,11 @@ Fill X/Y/Z from your own benchmark run. Never present mock-mode numbers as resul
 - The live dashboard compares against “the same tokens on the largest model”. The Benchmark Lab runs both systems for real.
 - The judge model scores open-ended answers relative to the large model's answer. Its cost is reported, not hidden.
 - Code-test scoring runs model-written code locally in a subprocess with a 10s timeout. Fine for a hackathon, not for production.
+
+## Judges on phones
+
+A phone's localhost points to the phone. Start the server, then run
+`cloudflared tunnel --url http://localhost:8000` or `ngrok http 8000`.
+Open `http://localhost:8000/?public=https://<tunnel-url>` with the actual public hostname.
+Select **Impact**. The QR code opens the public `/live` page. Names and prompts appear in Recent requests.
+The tunnel exposes the demo server, including its log and reset endpoint. Use demo data and close the tunnel after judging.

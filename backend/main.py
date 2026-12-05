@@ -27,6 +27,11 @@ def index():
     return FileResponse(os.path.join(STATIC, "index.html"))
 
 
+@app.get("/live")
+def live():
+    return FileResponse(os.path.join(STATIC, "live.html"))
+
+
 @app.get("/api/config")
 def config():
     return {"mock": MOCK, "models": MODELS,
@@ -88,7 +93,7 @@ def stats(org: str | None = None):
     for i, r in enumerate(rows):
         cb += r["baseline_cost"]; cp += r["cost"] + r["overhead_cost"]
         cum.append({"i": i + 1, "baseline": cb, "promptprint": cp})
-    recent = [{k: r[k] for k in ("id", "prompt", "source", "tier", "model", "cost", "overhead_cost",
+    recent = [{k: r[k] for k in ("id", "org", "prompt", "source", "tier", "model", "cost", "overhead_cost",
                                  "baseline_cost", "latency_ms", "escalated")} | {"reasons": json.loads(r["reasons"])}
               for r in rows[-25:]][::-1]
     return {"summary": s, "cumulative": cum[-400:], "recent": recent}
@@ -130,7 +135,7 @@ def chat_completions(body: dict, x_promptprint_org: str | None = Header(default=
     r = gateway.handle(msgs, org=org)
     cid = f"chatcmpl-pp-{uuid.uuid4().hex[:12]}"
     meta = {"route": "cache" if r["source"].startswith("cache") else r["tier"], "model": r["model"],
-            "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
+            "energy_wh": r["energy_wh"], "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
             "saved_pct": round(r["saved_pct"], 1), "reasons": r["reasons"]}
     if body.get("stream"):
         def gen():

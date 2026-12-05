@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try PromptPrint live</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0a0d0b;color:#e7ece5;font:16px/1.5 system-ui;margin:0 auto;padding:24px 18px;max-width:540px}
+header{display:flex;align-items:center;justify-content:space-between;font-size:20px}
+span,strong{color:#b9f45c}
+small,p{color:#aab8ad;font-size:14px}
+h1{font-size:32px;letter-spacing:-.04em;margin:26px 0 4px}
+label{display:block;margin:18px 0 6px}
+input,textarea,button,article{font:inherit;border:1px solid #2c392f;background:#151c17;color:inherit;border-radius:10px;padding:12px;width:100%}
+textarea{resize:vertical;display:block;min-height:120px}
+button{cursor:pointer}
+nav{display:flex;gap:6px;margin:10px 0 20px;flex-wrap:wrap}
+nav button{font-size:14px;padding:10px;width:auto;border-radius:24px}
+:focus-visible,button:hover{outline:2px solid #b9f45c}
+#send{background:#b9f45c;color:#0a0d0b;font-weight:bold}
+#send:disabled{opacity:.6}
+article{margin:18px 0;overflow-wrap:anywhere;padding:18px}
+#answer{white-space:pre-wrap;border-top:1px solid #354038;padding-top:14px}
+#route{font-size:24px}
+</style>
+</head>
+<body>
+<header><b>Prompt<span>Print</span></b><small id="mode"></small></header>
+<h1>Try a prompt</h1>
+<small>Your name and prompt appear on the shared dashboard.</small>
+<form>
+  <label for="name">Display name</label>
+  <input id="name" maxlength="40" placeholder="Guest" autocomplete="nickname">
+  <label for="prompt">Prompt</label>
+  <textarea id="prompt" required placeholder="Type a question or pick an example"></textarea>
+  <nav aria-label="Examples">
+    <button type="button">Fix a typo</button>
+    <button type="button">Capital city</button>
+    <button type="button">Logic puzzle</button>
+  </nav>
+  <button id="send">Send</button>
+</form>
+<p role="status" id="status"></p>
+<article hidden>
+  <strong id="route"></strong>
+  <div id="metrics"></div>
+  <p id="reasons"></p>
+  <div id="answer"></div>
+</article>
+<script>
+const $ = s=>document.querySelector(s);
+const examples = [
+  'Correct the spelling: accomodation',
+  'What is the capital of Japan?',
+  'Three mislabeled fruit boxes are marked apples, oranges and mixed. Design a way to correct all labels with one draw and prove it works.'
+];
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{ $('#prompt').value=examples[i]; });
+fetch('/api/config').then(r=>r.json()).then(c=>{ $('#mode').textContent=c.mock?'Mock mode':'Live'; });
+$('form').onsubmit = async e=>{
+  e.preventDefault();
+  const prompt = $('#prompt').value.trim();
+  if (!prompt || $('#send').disabled) return;
+  const name = $('#name').value.trim() || 'Guest';
+  $('#send').disabled = true;
+  $('article').hidden = true;
+  $('#status').textContent = 'Routing your request…';
+  try {
+    const response = await fetch('/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-PromptPrint-Org':'live:'+encodeURIComponent(name).replaceAll('%20',' ')},
+      body:JSON.stringify({model:'promptprint-auto',messages:[{role:'user',content:prompt}]})
+    });
+    if (!response.ok) throw Error('Request failed. Try again.');
+    const data = await response.json();
+    const m = data.promptprint;
+    $('#route').textContent = m.route.toUpperCase();
+    $('#metrics').textContent = m.energy_wh.toFixed(5)+' Wh estimated · '+m.saved_pct+'% cost saved';
+    $('#reasons').textContent = m.reasons.join(' · ');
+    $('#answer').textContent = data.choices[0].message.content.replaceAll('**','');
+    $('#status').textContent = '';
+    $('article').hidden = false;
+    $('article').scrollIntoView({block:'nearest'});
+  } catch(err){ $('#status').textContent = err.message; }
+  finally { $('#send').disabled = false; }
+};
+</script>
+</body>
+</html>

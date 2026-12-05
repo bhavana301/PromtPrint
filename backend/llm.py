@@ -62,6 +62,10 @@ def embed(text: str) -> tuple[np.ndarray, int]:
 _STOP = set("a an the is are was what which who whom tell me please of in on for to and or my your our its it this that "
             "do does can could would should be city".split())
 _CANNED = [
+    (r"capital of germany", "Berlin."),
+    (r"three mislabeled fruit boxes", "Draw from the box marked mixed. It must hold just one fruit. "
+     "If you draw an apple, that box is apples. The box marked oranges must be mixed, "
+     "leaving oranges for the box marked apples. Reverse the fruits if you draw an orange."),
     (r"capital of france|france'?s capital", "Paris."),
     (r"capital of japan|japan'?s capital", "Tokyo."),
     (r"accomodation|accommodation", "The correct spelling is **accommodation**."),

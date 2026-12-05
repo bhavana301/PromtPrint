@@ -6,6 +6,7 @@
 <title>PromptPrint — intelligence without the unnecessary footprint</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
@@ -109,6 +110,12 @@
     h1{font-size:32px}
     .headline{font-size:22px}
   }
+  #qr{background:white;padding:14px;width:fit-content;border-radius:8px;margin:10px auto}
+  #qr:empty{display:none}
+  #liveURL{overflow-wrap:anywhere;font-size:13px}
+  .judge{text-align:center}
+  .judge-row{background:rgba(185,244,92,.08)}
+  .judge-row b{color:var(--lime);margin-right:8px}
 </style>
 </head>
 <body>
@@ -181,6 +188,18 @@
     <div class="card kpi"><h3>Served from cache</h3><div class="v" id="k-cache">—</div><div class="n" id="k-cache-n"></div></div>
     <div class="card kpi"><h3>Water / CO₂ <span class="est">est.</span></h3><div class="v" id="k-water">—</div><div class="n" id="k-co2"></div></div>
   </div>
+  <div class="grid g2" id="controls" style="margin-top:16px">
+    <div class="card judge">
+      <h3>Judges: try it live</h3>
+      <div id="qr"></div>
+      <a class="mono" id="liveURL"></a>
+      <div id="phoneHint" class="muted"></div>
+    </div>
+  </div>
+  <div class="card table-wrap" style="margin-top:16px;max-height:340px">
+    <h3>Recent requests</h3>
+    <table><thead><tr><th>Prompt</th><th>Route</th><th>Why</th><th class="num">Cost</th><th class="num">Largest-model cost</th><th class="num">Latency</th></tr></thead><tbody id="recent"></tbody></table>
+  </div>
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h3>Cumulative spend — with vs without PromptPrint</h3><canvas id="cumChart" height="150"></canvas></div>
     <div class="card"><h3>Where requests went</h3><canvas id="mixChart" height="150"></canvas></div>
@@ -196,10 +215,6 @@
       <div class="kpi"><h3>Energy saved / mo <span class="est">est.</span></h3><div class="v" id="p-kwh">—</div></div>
       <div class="kpi"><h3>Water saved / mo <span class="est">est.</span></h3><div class="v" id="p-water">—</div></div>
     </div>
-  </div>
-  <div class="card" style="margin-top:16px">
-    <h3>Recent requests</h3>
-    <table><thead><tr><th>Prompt</th><th>Route</th><th>Why</th><th class="num">Cost</th><th class="num">Largest-model cost</th><th class="num">Latency</th></tr></thead><tbody id="recent"></tbody></table>
   </div>
 </section>
 
@@ -427,6 +442,22 @@ $('#csv').onchange = e=>{
   e.target.value = '';
 };
 
+window.addEventListener('DOMContentLoaded', ()=>{
+  let origin = location.origin;
+  const host = new URLSearchParams(location.search).get('public');
+  if (host){
+    try {
+      const url = new URL(host);
+      if (['http:', 'https:'].includes(url.protocol)) origin = url.origin;
+    } catch { /* Use this dashboard's address. */ }
+  }
+  const link = origin + '/live';
+  $('#liveURL').href = $('#liveURL').textContent = link;
+  if (['localhost','127.0.0.1','[::1]'].includes(new URL(link).hostname))
+    $('#phoneHint').textContent = 'For phones, set ?public= to your tunnel URL.';
+  if (window.QRCode) new QRCode($('#qr'), {text:link, width:156, height:156, correctLevel:QRCode.CorrectLevel.M});
+});
+
 // ---------- stats / impact
 let cumChart, mixChart, LAST_STATS = null, BENCH = null;
 async function refreshTicker(){
@@ -440,8 +471,14 @@ async function refreshTicker(){
   $('#tk-cache').textContent = s.cache_hit_pct.toFixed(0) + '%';
   return d;
 }
+let renderedRequest;
+setInterval(()=>{ if ($('#impact').classList.contains('on')) loadStats(); }, 1200);
 async function loadStats(){
-  const d = await refreshTicker(); const s = d.summary;
+  const d = await refreshTicker();
+  const s = d.summary;
+  const latest = d.recent[0]?.id ?? 0;
+  if (latest === renderedRequest) { updateScale(); return; }
+  renderedRequest = latest;
   $('#k-cost').textContent = fmt$(Math.max(0,s.cost_saved));
   $('#k-cost-n').textContent = `${s.cost_saved_pct.toFixed(1)}% less than always-largest · ${s.requests} requests`;
   $('#k-wh').textContent = fmtWh(s.energy_saved_wh);
@@ -459,15 +496,18 @@ async function loadStats(){
   cumChart = new Chart($('#cumChart'), {type:'line', data:{labels, datasets:[
     {label:'Without PromptPrint', data:d.cumulative.map(x=>x.baseline), borderColor:col('full'), backgroundColor:'transparent', pointRadius:0, tension:.25},
     {label:'With PromptPrint', data:d.cumulative.map(x=>x.promptprint), borderColor:col('lime'), backgroundColor:'rgba(185,244,92,.08)', fill:true, pointRadius:0, tension:.25}]},
-    options:{plugins:{legend:{position:'bottom'}}, scales:{x:{title:{display:true,text:'requests'}}, y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
+    options:{animation:false,plugins:{legend:{position:'bottom'}}, scales:{x:{title:{display:true,text:'requests'}}, y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
   mixChart?.destroy();
   const m = s.mix;
   mixChart = new Chart($('#mixChart'), {type:'doughnut', data:{labels:['Cache','Nano','Mini','Full'], datasets:[{data:[m.cache,m.nano,m.mini,m.full], backgroundColor:[col('cache'),col('nano'),col('mini'),col('full')], borderColor:col('panel'), borderWidth:3}]},
-    options:{cutout:'62%', plugins:{legend:{position:'right'}}}});
+    options:{animation:false,aspectRatio:2,cutout:'62%', plugins:{legend:{position:'right'}}}});
   }
   $('#recent').innerHTML = d.recent.map(r => {
     const t = r.source.startsWith('cache') ? 'cache' : r.tier;
-    return `<tr><td>${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
+    const judge = r.org.startsWith('live:');
+    let name = r.org.slice(5);
+    try { name = decodeURIComponent(name); } catch {}
+    return `<tr class="${judge?'judge-row':''}"><td>${judge?'<b>'+esc(name)+'</b>':''}${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="muted">No requests yet.</td></tr>';
   updateScale();
 }
