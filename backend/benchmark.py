@@ -115,7 +115,7 @@ def _one(item, run_org):
     return res
 
 
-def run(workers: int = 6) -> dict:
+def run(workers: int = int(os.getenv("BENCH_WORKERS", "2"))) -> dict:
     items = json.load(open(os.path.join(HERE, "prompts.json")))
     run_org = f"bench-{int(time.time())}"
     with _lock:

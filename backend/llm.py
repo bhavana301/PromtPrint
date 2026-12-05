@@ -16,6 +16,21 @@ if not MOCK:
 _effort_supported: dict[str, bool] = {}
 
 
+def _retry(fn, tries: int = 6):
+    """Retry on rate limits / transient errors (free tiers return 429 often)."""
+    delay = 2.0
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception as e:  # openai.RateLimitError, APIConnectionError, 5xx
+            name = type(e).__name__
+            transient = name in ("RateLimitError", "APIConnectionError", "APITimeoutError", "InternalServerError")
+            if not transient or i == tries - 1:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 30)
+
+
 def chat(tier: str, messages: list[dict], effort: str | None = "default") -> dict:
     """Run one generation. Returns text + usage. `tier` is nano|mini|full."""
     model = MODELS[tier]
@@ -28,13 +43,13 @@ def chat(tier: str, messages: list[dict], effort: str | None = "default") -> dic
     if eff and _effort_supported.get(model, True):
         kwargs["reasoning_effort"] = eff
     try:
-        r = client.chat.completions.create(**kwargs)
+        r = _retry(lambda: client.chat.completions.create(**kwargs))
     except BadRequestError:
         if "reasoning_effort" not in kwargs:
             raise
         _effort_supported[model] = False  # older/newer model without this knob
         kwargs.pop("reasoning_effort")
-        r = client.chat.completions.create(**kwargs)
+        r = _retry(lambda: client.chat.completions.create(**kwargs))
 
     choice = r.choices[0]
     u = r.usage or type('U', (), {'prompt_tokens': 0, 'completion_tokens': 0})()
@@ -53,7 +68,7 @@ def embed(text: str) -> tuple[np.ndarray, int]:
     """Return (unit vector, tokens used)."""
     if MOCK:
         return _mock_embed(text), max(1, len(text) // 4)
-    r = client.embeddings.create(model=EMBED_MODEL, input=text)
+    r = _retry(lambda: client.embeddings.create(model=EMBED_MODEL, input=text))
     v = np.array(r.data[0].embedding, dtype=np.float32)
     return v / (np.linalg.norm(v) + 1e-9), (r.usage.prompt_tokens if r.usage else max(1, len(text) // 4))
 
