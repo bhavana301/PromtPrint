@@ -6,10 +6,20 @@ import db
 import impact
 import llm
 import quality
-from config import TIERS
+from config import BUDGET_MAX_TIER, BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, TIERS
 from router import route
 
 NEXT_TIER = {"nano": "mini", "mini": "full", "full": None}
+
+
+def budget_state(org):
+    budget = ORG_BUDGETS_G_CO2.get(org)
+    if budget is None:
+        return "none"
+    spent = db.spent_co2_g(org)
+    if spent >= budget:
+        return "over"
+    return "warn" if spent >= budget * BUDGET_WARN_AT else "ok"
 
 
 def _last_user(messages):
@@ -27,6 +37,7 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
     prompt = _last_user(messages)
     trace, overhead = [], 0.0
     namespace = org
+    budget = budget_state(org)
 
     # 1. Cache -------------------------------------------------------------------------
     vec = None
@@ -36,17 +47,24 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
         hit = cache.lookup_exact(namespace, prompt)
         if hit:
             trace.append({"step": "Exact cache", "detail": "identical question answered before", "ok": True})
-            return _finish(org, prompt, "cache_exact", hit, None, [], 0.0, trace, t0, log)
+            return _finish(org, budget, prompt, "cache_exact", hit, None, [], 0.0, trace, t0, log)
         vec, etoks = llm.embed(prompt)
         overhead += impact.embed_cost(etoks)
         hit, sim, rejected = cache.lookup_semantic(namespace, prompt, vec)
         if hit:
             trace.append({"step": "Semantic cache", "detail": f"matches “{hit['prompt']}” (similarity {sim:.2f}), same entities", "ok": True})
-            return _finish(org, prompt, "cache_semantic", hit, None, [], overhead, trace, t0, log, similarity=sim)
+            return _finish(org, budget, prompt, "cache_semantic", hit, None, [], overhead, trace, t0, log, similarity=sim)
         trace.append({"step": "Semantic cache", "detail": rejected or f"no close match (best {sim:.2f})", "ok": False})
 
     # 2. Route ---------------------------------------------------------------------------
     r = route(prompt, messages)
+    capped = False
+    limit = BUDGET_MAX_TIER if budget == "over" else "full"
+    if TIERS.index(r["tier"]) > TIERS.index(limit):
+        r["tier"] = limit
+        capped = True
+    if budget == "over":
+        r["reasons"].append(f"! over carbon budget -> capped to {limit.upper()}")
     if r["classifier_usage"]:
         u = r["classifier_usage"]
         overhead += impact.tier_cost("nano", u["prompt_tokens"], u["completion_tokens"])
@@ -61,7 +79,9 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
                          "latency_ms": resp["latency_ms"]})
         trace.append({"step": f"Generate · {tier}", "detail": resp["model"], "ok": True})
         trace.append({"step": "Quality check", "detail": "passed" if passed else "; ".join(issues), "ok": passed})
-        if passed or NEXT_TIER[tier] is None:
+        if not passed and tier == limit and NEXT_TIER[tier]:
+            capped = True
+        if passed or tier == limit:
             break
         wasted_cost += impact.tier_cost(tier, resp["prompt_tokens"], resp["completion_tokens"])
         wasted_energy += impact.energy_wh(tier, resp["prompt_tokens"], resp["completion_tokens"])
@@ -74,11 +94,11 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
             overhead += impact.embed_cost(etoks)
         cache.store(namespace, prompt, resp["text"], tier, resp["prompt_tokens"], resp["completion_tokens"], vec)
 
-    return _finish(org, prompt, "model", resp, r, attempts, overhead + wasted_cost, trace, t0, log,
-                   extra_energy=wasted_energy)
+    return _finish(org, budget, prompt, "model", resp, r, attempts, overhead + wasted_cost, trace, t0, log,
+                   extra_energy=wasted_energy, capped=capped)
 
 
-def _finish(org, prompt, source, resp, r, attempts, overhead, trace, t0, log, similarity=None, extra_energy=0.0):
+def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0, log, similarity=None, extra_energy=0.0, capped=False):
     pt, ct = resp["prompt_tokens"], resp["completion_tokens"]
     tier = resp["tier"]
     if source == "model":
@@ -99,7 +119,7 @@ def _finish(org, prompt, source, resp, r, attempts, overhead, trace, t0, log, si
         "prompt_tokens": pt, "completion_tokens": ct, "cost": gen_cost, "overhead_cost": overhead,
         "baseline_cost": base_cost, "energy_wh": energy, "baseline_energy_wh": base_energy,
         "latency_ms": latency, "escalated": int(len(attempts) > 1), "generations": generations,
-        "reasons": reasons,
+        "reasons": reasons, "budget_capped": int(capped), "budget": budget,
     }
     if log:
         db.log_request(row)

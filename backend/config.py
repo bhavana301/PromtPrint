@@ -64,3 +64,8 @@ CACHE_MAX_PROMPT_CHARS = 400
 USE_LLM_CLASSIFIER = os.getenv("USE_LLM_CLASSIFIER", "false").lower() in ("1", "true", "yes")
 
 DB_PATH = os.getenv("DB_PATH", os.path.join(os.path.dirname(__file__), "data", "promptprint.db"))
+
+# Small cumulative allowances for the live demo, in estimated grams of CO₂.
+ORG_BUDGETS_G_CO2 = {"engineering": 0.10, "marketing": 0.05, "support": 0.05}
+BUDGET_WARN_AT = 0.8
+BUDGET_MAX_TIER = "mini"

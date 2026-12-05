@@ -7,6 +7,7 @@ import time
 
 import numpy as np
 
+import impact
 from config import DB_PATH
 
 _lock = threading.Lock()
@@ -31,14 +32,23 @@ with _lock:
     );
     CREATE INDEX IF NOT EXISTS idx_cache_key ON cache(namespace, norm_key);
     """)
+    if "budget_capped" not in {r["name"] for r in _conn.execute("PRAGMA table_info(requests)")}:
+        _conn.execute("ALTER TABLE requests ADD COLUMN budget_capped INTEGER NOT NULL DEFAULT 0")
+    _conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_org ON requests(org)")
     _conn.commit()
+
+
+def spent_co2_g(org):
+    with _lock:
+        wh = _conn.execute("SELECT COALESCE(SUM(energy_wh), 0) FROM requests WHERE org=?", (org,)).fetchone()[0]
+    return impact.carbon_g(wh)
 
 
 def log_request(row: dict) -> None:
     cols = ["ts", "org", "prompt", "source", "tier", "model", "prompt_tokens", "completion_tokens",
             "cost", "overhead_cost", "baseline_cost", "energy_wh", "baseline_energy_wh",
-            "latency_ms", "escalated", "generations", "reasons"]
-    row = {**row, "ts": time.time(), "reasons": json.dumps(row.get("reasons", []))}
+            "latency_ms", "escalated", "generations", "reasons", "budget_capped"]
+    row = {"budget_capped": 0, **row, "ts": time.time(), "reasons": json.dumps(row.get("reasons", []))}
     with _lock:
         _conn.execute(f"INSERT INTO requests ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                       [row.get(c) for c in cols])

@@ -116,6 +116,11 @@
   .judge{text-align:center}
   .judge-row{background:rgba(185,244,92,.08)}
   .judge-row b{color:var(--lime);margin-right:8px}
+  .budget{margin-top:18px}
+  .budget .row{justify-content:space-between;gap:6px}
+  .budget .bar{margin:6px 0;height:8px}
+  .budget small{font-size:12px}
+  .cap{display:inline-block;color:var(--red);background:#361e1b;border-radius:20px;padding:2px 7px;font-size:11px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -189,6 +194,10 @@
     <div class="card kpi"><h3>Water / CO₂ <span class="est">est.</span></h3><div class="v" id="k-water">—</div><div class="n" id="k-co2"></div></div>
   </div>
   <div class="grid g2" id="controls" style="margin-top:16px">
+    <div class="card">
+      <h3>Team carbon budgets <span class="est">est. CO₂</span></h3>
+      <div id="budgets"></div>
+    </div>
     <div class="card judge">
       <h3>Judges: try it live</h3>
       <div id="qr"></div>
@@ -479,6 +488,16 @@ async function loadStats(){
   const latest = d.recent[0]?.id ?? 0;
   if (latest === renderedRequest) { updateScale(); return; }
   renderedRequest = latest;
+  $('#budgets').innerHTML = d.orgs.filter(o=>o.budget_g!==null).map(o=>{
+    const ratio = o.spent_co2_g/o.budget_g;
+    const color = ratio>=1 ? 'red' : ratio>=d.budget_warn_at ? 'amber' : 'lime';
+    const state = ratio>=1 ? 'over budget: capped to smaller models' : ratio>=d.budget_warn_at ? 'near budget' : 'within budget';
+    return `<div class="budget"><div class="row"><b>${esc(o.org)}</b>
+      <small class="mono">${o.spent_co2_g.toFixed(4)} / ${o.budget_g.toFixed(2)} g</small></div>
+      <div class="bar"><div style="width:${Math.min(100,ratio*100)}%;background:var(--${color})"></div></div>
+      <small style="color:var(--${color})">${state}</small>
+      <small class="muted"> · ${o.requests} requests · ${o.capped_count} capped</small></div>`;
+  }).join('');
   $('#k-cost').textContent = fmt$(Math.max(0,s.cost_saved));
   $('#k-cost-n').textContent = `${s.cost_saved_pct.toFixed(1)}% less than always-largest · ${s.requests} requests`;
   $('#k-wh').textContent = fmtWh(s.energy_saved_wh);
@@ -507,7 +526,7 @@ async function loadStats(){
     const judge = r.org.startsWith('live:');
     let name = r.org.slice(5);
     try { name = decodeURIComponent(name); } catch {}
-    return `<tr class="${judge?'judge-row':''}"><td>${judge?'<b>'+esc(name)+'</b>':''}${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
+    return `<tr class="${judge?'judge-row':''}"><td>${judge?'<b>'+esc(name)+'</b>':'<small class="muted">'+esc(r.org)+' · </small>'}${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.budget_capped?' <span class="cap">budget cap</span>':''}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="muted">No requests yet.</td></tr>';
   updateScale();
 }
