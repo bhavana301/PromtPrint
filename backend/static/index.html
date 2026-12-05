@@ -87,6 +87,28 @@
   @keyframes sp{to{transform:rotate(360deg)}}
   input[type=range]{width:100%;accent-color:var(--lime)}
   .empty{color:var(--muted);padding:30px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+  .grid>*{min-width:0}
+  .table-wrap{overflow:auto}
+  .table-wrap table{min-width:660px}
+  td{overflow-wrap:anywhere}
+  .chart{position:relative;height:210px}
+  .stack{display:grid;gap:16px;margin-top:20px}
+  #report .headline{max-width:68ch}
+  .btn:hover:not(:disabled){filter:brightness(1.1)}
+  .btn.ghost:hover{border-color:var(--lime-d)}
+  @media(max-width:960px){
+    header{flex-wrap:wrap;gap:10px;padding:12px 16px}
+    nav{width:100%;overflow:auto;white-space:nowrap}
+    nav button{padding:8px 10px;font-size:14px}
+    main{padding:22px 16px}
+    .ticker{padding:10px 16px;gap:20px}
+    .metrics,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .vs{grid-template-columns:1fr}
+    .card{padding:14px;overflow:auto}
+    .kpi .v{font-size:20px}
+    h1{font-size:32px}
+    .headline{font-size:22px}
+  }
 </style>
 </head>
 <body>
@@ -98,6 +120,7 @@
   <span id="mode" class="badge">…</span>
   <nav>
     <button data-tab="play" class="on">Playground</button>
+    <button data-tab="xray">X-Ray</button>
     <button data-tab="impact">Impact</button>
     <button data-tab="bench">Benchmark Lab</button>
     <button data-tab="integrate">Integrate</button>
@@ -134,6 +157,19 @@
 </section>
 
 <!-- ============================ IMPACT ============================ -->
+<section id="xray">
+  <h1>Footprint X-Ray</h1>
+  <p class="sub">Find avoidable energy use in a request log. Local rules analyse each prompt without calling a model.</p>
+  <div class="row">
+    <button class="btn" id="sample">X-Ray a sample company log</button>
+    <button class="btn ghost" id="upload">Upload CSV</button>
+    <input type="file" id="csv" hidden accept=".csv,text/csv">
+  </div>
+  <p class="muted">CSV requires <code>prompt</code>. Optional columns are <code>model</code>, <code>input_tokens</code>, <code>output_tokens</code> and <code>org</code>.</p>
+  <div id="xstatus" role="status"></div>
+  <div id="report" class="stack"></div>
+</section>
+
 <section id="impact">
   <div class="row" style="justify-content:space-between;align-items:flex-end">
     <div><h1>Impact</h1><p class="sub" style="margin:0">Live from every request through the gateway. Cost is computed from real token usage; environmental figures are scenario estimates.</p></div>
@@ -296,6 +332,100 @@ function renderVs(p, b){
       <div><div class="muted mono" style="font-size:12px">Conventional → ${esc(b.model)}</div><div class="answer">${md(b.text)}</div></div>
     </div></div>`;
 }
+
+// ---------- footprint X-Ray
+function parseCSV(text){
+  const records = [];
+  let row = [], field = '', quoted = false;
+  for (let i=0; i<text.length; i++){
+    const c = text[i];
+    if (c === '"'){
+      if (quoted && text[i+1] === '"'){ field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && c === ','){
+      row.push(field); field = '';
+    } else if (!quoted && (c === '\r' || c === '\n')){
+      if (field.trim() || row.length) records.push([...row, field]);
+      row = []; field = '';
+    } else field += c;
+  }
+  if (quoted) throw Error('Unclosed quotation mark in CSV.');
+  if (field.trim() || row.length) records.push([...row, field]);
+  const headers = (records.shift() || []).map(h=>h.trim().toLowerCase());
+  if (!headers.includes('prompt')) throw Error('Include a prompt column in the header row.');
+  if (!records.length) throw Error('Include at least one request after the header.');
+  return records.map((fields,i)=>{
+    const item = {};
+    if (fields.length !== headers.length) throw Error('Check the column count in record '+(i+2)+'.');
+    for (const key of ['prompt','model','input_tokens','output_tokens','org']){
+      const value = fields[headers.indexOf(key)]?.trim();
+      if (!value) continue;
+      if (key.endsWith('_tokens') && (!/^\d+$/.test(value) || !Number.isSafeInteger(+value)))
+        throw Error('Invalid token count in record '+(i+2)+'.');
+      item[key] = key.endsWith('_tokens') ? Number(value) : value;
+    }
+    if (!item.prompt) throw Error('Missing prompt in record '+(i+2)+'.');
+    return item;
+  });
+}
+
+let reportCharts = [];
+async function runXray(file){
+  $('#sample').disabled = $('#upload').disabled = true;
+  $('#xstatus').textContent = 'Analysing requests…';
+  reportCharts.forEach(chart=>chart.destroy());
+  $('#report').replaceChildren();
+  try {
+    const response = file ? await fetch('/api/xray', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rows:parseCSV(await file.text())})}) : await fetch('/api/xray/sample');
+    if (!response.ok) throw Error('Could not analyse the log. Check the columns and token counts.');
+    const d = await response.json();
+    $('#xstatus').textContent = d.rows_total>d.rows_sampled ? 'Sample of 2,000 requests. Totals scaled to the full log.' : '';
+    const w = d.wasted;
+    const stat = (name,value,note)=>`<div class="card kpi"><h3>${name}</h3><div class="v">${value}</div><div class="n">${note}</div></div>`;
+    $('#report').innerHTML = `
+      <div class="headline">${d.rows_total.toLocaleString()} requests analysed. <em>${d.pct_overkill}%</em> could use a smaller model or cache. A safe cache could answer <em>${d.pct_cache_servable}%</em> of requests. ${d.pct_needed_full}% needed the largest model.</div>
+      <div class="grid g4">
+        ${stat('Energy wasted',fmtWh(w.energy_wh),'Estimated · '+d.pct_energy_wasted.toFixed(1)+'% of use')}
+        ${stat('Water wasted',fmtL(w.water_l),'Estimated cooling water')}
+        ${stat('Excess CO₂',w.carbon_g.toFixed(3)+' g','Estimated emissions')}
+        ${stat('Excess cost',fmt$(w.cost),'Token pricing · projected savings')}
+      </div>
+      <div class="grid g2">
+        <div class="card"><h3>What prompts needed</h3><div class="chart"><canvas id="xmix"></canvas></div></div>
+        <div class="card"><h3>Estimated energy · Wh</h3><div class="chart"><canvas id="xenergy"></canvas></div></div>
+      </div>
+      <div class="card table-wrap"><h3>Top offenders by estimated energy waste</h3>
+        <table><thead><tr><th>Prompt</th><th>Sent to</th><th>Better route</th><th>Why</th><th class="num">Wh wasted</th></tr></thead>
+        <tbody>${d.top_offenders.map(r=>`<tr><td>${esc(r.prompt)}</td><td>${label(r.sent_to)}</td><td class="t-${r.better_route}">${label(r.better_route)}</td><td class="muted">${esc(r.reasons.join(' · '))}</td><td class="num">${r.wasted_wh.toFixed(4)}</td></tr>`).join('') || '<tr><td colspan="5">All requests already used the smallest suggested route.</td></tr>'}</tbody></table>
+      </div>`;
+    const routes = Object.keys(d.mix);
+    const col = key=>getComputedStyle(document.documentElement).getPropertyValue('--'+key).trim();
+    if (!window.Chart){
+      $('#xmix').parentElement.textContent = routes.map(t=>label(t)+' '+d.mix[t]).join(' · ');
+      $('#xenergy').parentElement.textContent = fmtWh(d.actual.energy_wh)+' as logged → '+fmtWh(d.optimal.energy_wh)+' through PromptPrint';
+      return;
+    }
+    Chart.defaults.color = col('muted');
+    Chart.defaults.borderColor = col('line');
+    reportCharts = [
+      new Chart($('#xmix'),{type:'doughnut',data:{labels:routes.map(label),datasets:[
+        {data:Object.values(d.mix),backgroundColor:routes.map(col),borderColor:col('panel')}]},
+        options:{maintainAspectRatio:false,cutout:'66%',plugins:{legend:{position:'right'}}}}),
+      new Chart($('#xenergy'),{type:'bar',data:{labels:['As logged','Through PromptPrint'],datasets:[
+        {label:'Wh',data:[d.actual.energy_wh,d.optimal.energy_wh],backgroundColor:[col('full'),col('lime')],borderRadius:5,maxBarThickness:90}]},
+        options:{maintainAspectRatio:false,plugins:{legend:{display:false}}}})
+    ];
+  } catch(e){ $('#xstatus').textContent = e.message; }
+  finally { $('#sample').disabled = $('#upload').disabled = false; }
+}
+$('#sample').onclick = ()=>runXray();
+$('#upload').onclick = ()=>$('#csv').click();
+$('#csv').onchange = e=>{
+  const file = e.target.files[0];
+  if (file) runXray(file);
+  e.target.value = '';
+};
 
 // ---------- stats / impact
 let cumChart, mixChart, LAST_STATS = null, BENCH = null;

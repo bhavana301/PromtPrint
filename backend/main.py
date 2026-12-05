@@ -8,12 +8,13 @@ import uuid
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import benchmark
 import db
 import gateway
 import impact
+import xray
 from config import (CARBON_G_PER_KWH, MOCK, MODELS, PRICING, WATER_L_PER_KWH, WH_PER_1K_TOKENS)
 
 app = FastAPI(title="PromptPrint", version="1.0")
@@ -35,6 +36,28 @@ def config():
 
 
 # ------------------------------------------------------------------ playground
+class LogRow(BaseModel):
+    prompt: str = Field(min_length=1)
+    model: str | None = None
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    org: str | None = None
+
+
+class UsageLog(BaseModel):
+    rows: list[LogRow]
+
+
+@app.post("/api/xray")
+def analyse_log(body: UsageLog):
+    return xray.analyse([row.model_dump(exclude_none=True) for row in body.rows])
+
+
+@app.get("/api/xray/sample")
+def sample_report():
+    return xray.analyse(xray.sample_log())
+
+
 class Ask(BaseModel):
     prompt: str
     compare: bool = False
