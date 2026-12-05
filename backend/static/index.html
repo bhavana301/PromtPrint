@@ -806,7 +806,9 @@ function renderBench(b){
   $('#benchout').innerHTML = `
   <div class="card" style="margin-top:24px">
     ${b.mock?'<div class="warn" style="margin-bottom:8px">Mock mode: add an API key for real measurements.</div>':''}
-    <div class="headline">${hl}</div>
+    ${s.split && s.split.routine ? (()=>{const r=s.split.routine, h=s.split.hard||{n:0,share_of_baseline_cost_pct:0};
+      return `<div class="headline">On <em>${r.n}</em> routine requests, PromptPrint cut inference cost by <em>${r.cost_reduction_pct.toFixed(0)}%</em> and estimated energy by <em>${r.energy_reduction_pct.toFixed(0)}%</em>, avoided <em>${r.generations_avoided}</em> model calls, and kept <em>${r.quality_retained_pct.toFixed(0)}%</em> of answer quality.</div>
+      <div class="muted" style="margin-top:6px">The other <b>${h.n}</b> requests are hard design/reasoning problems (<b>${h.share_of_baseline_cost_pct.toFixed(0)}%</b> of baseline spend). PromptPrint sends them to the large model <b>on purpose</b>, so their cost stays about the same. Overall: ${s.cost_reduction_pct.toFixed(0)}% cost, ${s.energy_reduction_pct.toFixed(0)}% energy across all ${s.n}.</div>`})() : `<div class="headline">${hl}</div>`}
     ${s.eva_reduction_pct!==undefined ? `<div class="muted" style="margin-top:6px">Energy per <b>validated</b> answer: <b class="mono">${s.eva_promptprint_wh.toFixed(4)} Wh</b> vs <span class="mono">${s.eva_baseline_wh.toFixed(4)} Wh</span> (<b>${s.eva_reduction_pct.toFixed(0)}% lower</b>) · ${s.validated_promptprint}/${s.n} answers passed checks vs ${s.validated_baseline}/${s.n}${s.skipped?` · ${s.skipped} skipped (rate limit)`:''}</div>` : ''}
     <div class="muted" style="font-size:12px">Models: <span class="mono">${esc(Object.values(b.models).join(' / '))}</span> · judge cost (not counted): ${fmt$(s.judge_cost)} · ${s.escalations} escalations</div>
   </div>
