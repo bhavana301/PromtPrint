@@ -60,7 +60,7 @@
   .chip:hover,.btn.ghost:hover{background:var(--surface)}
   .ok,a{color:var(--ink)}
   .pill{display:inline-flex;font-family:var(--mono);color:var(--text);font-size:30px;letter-spacing:-.04em;font-weight:600;line-height:1.25}
-  .pill.t-nano,.pill.t-cache{background:var(--tint);border-radius:99px;padding:2px 16px}
+  .pill.t-local,.pill.t-nano,.pill.t-cache{background:var(--tint);border-radius:99px;padding:2px 16px}
   .icon{width:18px;height:18px;flex:none}
   @media(max-width:640px){
     .title-area{padding:24px 0}
@@ -68,7 +68,7 @@
     .card{padding:16px}
   }
   @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
-  :root{--cache:#276341;--nano:#16a34a;--mini:#9b9ba6;--full:#38383f}
+  :root{--local:#0f766e;--cache:#276341;--nano:#16a34a;--mini:#9b9ba6;--full:#38383f}
   body{background:var(--surface)}
   header{background:white;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
   .shell,main,.ticker{width:min(1200px,calc(100% - 64px));margin:auto}
@@ -194,7 +194,7 @@
   .num{text-align:right}
   td.num{white-space:nowrap}
   .tierdot{margin-right:6px}
-  .bg-cache{background:var(--cache)}.bg-nano{background:var(--nano)}.bg-mini{background:var(--mini)}.bg-full{background:var(--full)}
+  .bg-local{background:var(--local)}.bg-cache{background:var(--cache)}.bg-nano{background:var(--nano)}.bg-mini{background:var(--mini)}.bg-full{background:var(--full)}
   .table-wrap{overflow:auto}
   .table-wrap table{min-width:800px}
   .table-wrap td:first-child{width:32%}
@@ -402,7 +402,7 @@
   <p class="sub">Same prompts, two systems. <b>Conventional</b>: every prompt to the largest model, no cache. <b>PromptPrint</b>: full pipeline, with all routing, embedding and escalation overhead counted. Quality: exact checks, unit tests for code, and a judge model for open-ended answers.</p>
   </div>
   <div class="card">
-    <div class="row"><button class="btn" id="runbench"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16l13-8z"/></svg>Run benchmark (43 prompts)</button><span id="benchstate" class="muted"></span></div>
+    <div class="row"><button class="btn" id="runbench"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16l13-8z"/></svg>Run benchmark</button><span id="benchstate" class="muted"></span></div>
     <div class="bar"><div id="benchbar"></div></div>
   </div>
   <div id="benchout"></div>
@@ -443,7 +443,7 @@ const fmt$ = v => v === 0 ? '$0' : (v > 0 && v < 0.00001) ? '<$0.00001' : v >= 1
 const fmtWh = wh => wh >= 1e6 ? (wh/1e6).toFixed(1)+' MWh' : wh >= 1000 ? (wh/1000).toFixed(2)+' kWh' : wh.toFixed(wh<1?3:1)+' Wh';
 const fmtL = l => l >= 1000 ? (l/1000).toFixed(1)+' m³' : l >= 1 ? l.toFixed(1)+' L' : (l*1000).toFixed(1)+' mL';
 const esc = s => (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const label = t => ({cache:'CACHE', nano:'NANO', mini:'MINI', full:'FULL'}[t] || t);
+const label = t => ({local:'ZERO-LLM', cache:'CACHE', nano:'NANO', mini:'MINI', full:'FULL'}[t] || t);
 let CFG = null;
 
 // Animate numeric displays only when their underlying value changes.
@@ -523,6 +523,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 
 // ---------- demo chips (the live-demo script, in order)
 const DEMOS = [
+  ['What is 18% of 2,450?', 'zero-llm'],
   ['Correct the spelling: accomodation', 'spelling'],
   ['Design a distributed rate limiter for an API gateway serving 1M requests per second across regions. Discuss consistency trade-offs.', 'system design'],
   ['What is the capital of France?', 'fact'],
@@ -532,8 +533,8 @@ const DEMOS = [
   ['Write a Python function is_palindrome(s) that ignores case and punctuation.', 'code'],
   ['Extract name, email and company as JSON: "Hi, I\'m Maria Lopez from Acme Corp, maria@acme.com"', 'extraction'],
 ];
-const chipLabels = ['Fix spelling','System design','France','France paraphrase','Germany trap'];
-$('#chips').innerHTML = DEMOS.slice(0,5).map(([prompt],i) =>
+const chipLabels = ['18% of 2,450 (no AI)','Fix spelling','System design','France','France paraphrase','Germany trap'];
+$('#chips').innerHTML = DEMOS.slice(0,6).map(([prompt],i) =>
   `<button class="chip" data-i="${i}" title="${esc(prompt)}">${chipLabels[i]}</button>`).join('');
 document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('#prompt').value = DEMOS[c.dataset.i][0]; send(); });
 $('#prompt').addEventListener('keydown', e => { if ((e.metaKey||e.ctrlKey) && e.key==='Enter') send(); });
@@ -560,7 +561,7 @@ async function send(){
 
 function renderResult(p){
   const route = p.source.startsWith('cache') ? 'cache' : p.tier;
-  const sub = p.source==='cache_exact' ? 'exact match · 0 generations' : p.source==='cache_semantic' ? `semantic match · similarity ${p.similarity.toFixed(2)} · 0 generations` : esc(p.model) + (p.escalated ? ' · <span class="warn">escalated</span>' : '');
+  const sub = p.source==='zero_llm' ? 'answered by code · 0 AI calls · verified' : p.source==='cache_exact' ? 'exact match · 0 generations' : p.source==='cache_semantic' ? `semantic match · similarity ${p.similarity.toFixed(2)} · 0 generations` : esc(p.model) + (p.escalated ? ' · <span class="warn">escalated</span>' : '');
   const savedWh = Math.max(0, p.baseline_energy_wh - p.energy_wh);
   const trace = p.trace.map(t => `<li>
     <span class="ic ${t.ok?'ok':'muted'}">
@@ -592,7 +593,7 @@ function renderVs(p, b){
   $('#vs').innerHTML = `<div class="card" style="margin-top:24px">
     <h3>Side by side — same prompt</h3>
     <div class="headline">Estimated energy: <em>${p.energy_wh.toFixed(5)} Wh</em> vs <span class="mono">${b.energy_wh.toFixed(5)} Wh</span></div>
-    <div class="muted">PromptPrint: <span class="mono">${fmt$(p.total_cost)}</span> in <span class="mono">${(p.latency_ms/1000).toFixed(1)}s</span> &nbsp;·&nbsp; Always-largest: <span class="mono">${fmt$(b.cost)}</span> in <span class="mono">${(b.latency_ms/1000).toFixed(1)}s</span> ${p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
+    <div class="muted">PromptPrint: <span class="mono">${fmt$(p.total_cost)}</span> in <span class="mono">${(p.latency_ms/1000).toFixed(1)}s</span> &nbsp;·&nbsp; Always-largest: <span class="mono">${fmt$(b.cost)}</span> in <span class="mono">${(b.latency_ms/1000).toFixed(1)}s</span> ${p.source==='zero_llm' ? '<span class="muted">(no AI model ran — answered by code)</span>' : p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
     <div class="vs">
       <div><div class="muted mono" style="font-size:12px">PromptPrint → <span class="t-${route}">${label(route)}</span> ${esc(p.model)}</div><div class="answer">${md(p.answer)}</div></div>
       <div><div class="muted mono" style="font-size:12px">Conventional → ${esc(b.model)}</div><div class="answer">${md(b.text)}</div></div>
@@ -784,7 +785,7 @@ async function loadStats(){
     options:{animation:false,plugins:{legend:{position:'bottom'}}, scales:{x:{title:{display:true,text:'requests'}}, y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
   mixChart?.destroy();
   const m = s.mix;
-  mixChart = new Chart($('#mixChart'), {type:'doughnut', data:{labels:['Cache','Nano','Mini','Full'], datasets:[{data:[m.cache,m.nano,m.mini,m.full], backgroundColor:[col('cache'),col('nano'),col('mini'),col('full')], borderColor:col('panel'), borderWidth:3}]},
+  mixChart = new Chart($('#mixChart'), {type:'doughnut', data:{labels:['Zero-LLM','Cache','Nano','Mini','Full'], datasets:[{data:[m.local||0,m.cache,m.nano,m.mini,m.full], backgroundColor:[col('local'),col('cache'),col('nano'),col('mini'),col('full')], borderColor:col('panel'), borderWidth:3}]},
     options:{animation:false,aspectRatio:2,cutout:'62%', plugins:{legend:{position:'right'}}}});
   }
   $('#recent').innerHTML = d.recent.map(r => {
@@ -851,6 +852,7 @@ function renderBench(b){
   <div class="card" style="margin-top:24px">
     ${b.mock?'<div class="warn" style="margin-bottom:8px">Mock mode: add an API key for real measurements.</div>':''}
     <div class="headline">${hl}</div>
+    ${s.eva_reduction_pct!==undefined ? `<div class="muted" style="margin-top:6px">Energy per <b>validated</b> answer: <b class="mono">${s.eva_promptprint_wh.toFixed(4)} Wh</b> vs <span class="mono">${s.eva_baseline_wh.toFixed(4)} Wh</span> (<b>${s.eva_reduction_pct.toFixed(0)}% lower</b>) · ${s.validated_promptprint}/${s.n} answers passed checks vs ${s.validated_baseline}/${s.n}${s.skipped?` · ${s.skipped} skipped (rate limit)`:''}</div>` : ''}
     <div class="muted" style="font-size:12px">Models: <span class="mono">${esc(Object.values(b.models).join(' / '))}</span> · judge cost (not counted): ${fmt$(s.judge_cost)} · ${s.escalations} escalations</div>
   </div>
   <div class="grid g2" style="margin-top:24px">
@@ -861,6 +863,8 @@ function renderBench(b){
       ${row('Median latency', (s.median_latency_baseline_ms/1000).toFixed(2)+'s', (s.median_latency_promptprint_ms/1000).toFixed(2)+'s', s.median_latency_promptprint_ms < s.median_latency_baseline_ms)}
       ${row('Answer quality', s.quality_baseline_pct.toFixed(1)+'%', s.quality_promptprint_pct.toFixed(1)+'%', s.quality_promptprint_pct >= s.quality_baseline_pct)}
       ${row('Energy <span class="est">est.</span>', '100%', (100-s.energy_reduction_pct).toFixed(0)+'%', true)}
+      ${s.eva_baseline_wh!==undefined ? row('<b>Energy per validated answer</b> <span class="est">est.</span>', s.eva_baseline_wh.toFixed(4)+' Wh', s.eva_promptprint_wh.toFixed(4)+' Wh', s.eva_promptprint_wh < s.eva_baseline_wh) : ''}
+      ${s.zero_llm!==undefined ? row('Answered with zero AI calls', '0', s.zero_llm, true) : ''}
       </tbody></table></div>
     <div class="card"><h2>Cost by task type</h2><div class="chart"><canvas id="catChart"></canvas></div></div>
   </div>

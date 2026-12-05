@@ -1,5 +1,41 @@
 [
  {
+  "id": "z1",
+  "category": "zero-llm",
+  "prompt": "What is 18% of 2,450?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "441"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "z2",
+  "category": "zero-llm",
+  "prompt": "Convert 100 km to miles",
+  "check": {
+   "type": "contains",
+   "any": [
+    "62.1"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "z3",
+  "category": "zero-llm",
+  "prompt": "Convert 30 C to Fahrenheit",
+  "check": {
+   "type": "contains",
+   "any": [
+    "86"
+   ]
+  },
+  "phase": 1
+ },
+ {
   "id": "sp1",
   "category": "spelling",
   "prompt": "Correct the spelling: accomodation",

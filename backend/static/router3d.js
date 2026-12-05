@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
 const TIERS = ['nano', 'mini', 'full'];
-const COLORS = {nano:0x16a34a, mini:0x9ca3af, full:0x131316, cache:0x16a34a};
+const COLORS = {local:0x0f766e, nano:0x16a34a, mini:0x9ca3af, full:0x131316, cache:0x16a34a};
 const MAX_REQUESTS = 60;
 const TRAIL = 10;
 const V = THREE.Vector3;
@@ -182,7 +182,7 @@ function flight(row, routes){
       path.add(new THREE.CubicBezierCurve3(at(angle),at(angle).add(tangent(angle)),at(next).sub(tangent(next)),at(next)));
     }
     path.add(new THREE.QuadraticBezierCurve3(edge,new V(.7,.6,2.2),HUB));
-  } else {
+  } else if (tier!=='local'){
     const target = key=>{
       const tower = routes[key];
       return new V(tower.mesh.position.x,tower.height,-2);

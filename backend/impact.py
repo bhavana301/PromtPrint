@@ -36,7 +36,7 @@ def summarize(rows: list[dict]) -> dict:
     e_pp = sum(r["energy_wh"] for r in rows)
     e_base = sum(r["baseline_energy_wh"] for r in rows)
     saved_wh = max(0.0, e_base - e_pp)
-    mix = {"cache": 0, "nano": 0, "mini": 0, "full": 0}
+    mix = {"local": 0, "cache": 0, "nano": 0, "mini": 0, "full": 0}
     energy_by_route = dict.fromkeys(mix, 0.0)
     for r in rows:
         # Charge retries to the final route, consistent with the request log.
