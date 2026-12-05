@@ -531,6 +531,23 @@ async function send(){
   $('#send').disabled = false;
 }
 
+let LAST_RECEIPT = '';
+function receipt(p){
+  const route = p.source==='zero_llm' ? 'ZERO-LLM (answered by code)' : p.source.startsWith('cache') ? 'CACHE ('+p.source.replace('cache_','')+' match)' : (p.tier||'').toUpperCase()+' · '+p.model;
+  const e = p.energy_wh||0, be = p.baseline_energy_wh||0;
+  return [
+    'PROMPTPRINT SUSTAINABILITY RECEIPT',
+    'time: '+new Date().toISOString(),
+    'prompt: '+(p.prompt||'').slice(0,120),
+    'route: '+route,
+    'AI generations: '+p.generations+(p.escalated?' (escalated)':''),
+    'checks: '+(p.trace||[]).map(t=>(t.ok?'✓ ':'✗ ')+t.step).join(' | '),
+    'cost: $'+(p.total_cost||0).toFixed(6)+' vs largest model $'+(p.baseline_cost||0).toFixed(6)+(p.source==='model'?' (from real token usage; largest-model figure = same tokens)':' (largest-model figure estimated)'),
+    'energy: '+e.toFixed(5)+' Wh vs '+be.toFixed(5)+' Wh (estimate)',
+    'saved (estimate): '+Math.max(0,be-e).toFixed(5)+' Wh · '+(p.water_saved_ml||0).toFixed(3)+' mL water · '+(p.carbon_saved_g||0).toFixed(4)+' g CO2e',
+    'method: tokens × published price; energy = Wh/1k tokens per tier (see config.py). Estimates vary by hardware, region and cooling.'
+  ].join('\n');
+}
 function renderResult(p){
   const route = p.source.startsWith('cache') ? 'cache' : p.tier;
   const sub = p.source==='zero_llm' ? 'answered by code · 0 AI calls · verified' : p.source==='cache_exact' ? 'exact match · 0 generations' : p.source==='cache_semantic' ? `semantic match · similarity ${p.similarity.toFixed(2)} · 0 generations` : esc(p.model) + (p.escalated ? ' · <span class="warn">escalated</span>' : '');
@@ -556,7 +573,13 @@ function renderResult(p){
     </div>
     <div class="n">Est. energy used <span class="mono">${p.energy_wh.toFixed(5)} Wh</span> · water saved <span class="mono">${p.water_saved_ml.toFixed(3)} mL</span> · CO₂ avoided <span class="mono">${p.carbon_saved_g.toFixed(4)} g</span></div>
     <div class="n">Cost saved <span class="mono">${Math.max(0,p.saved_pct).toFixed(0)}%</span> · <span class="mono">${p.prompt_tokens}+${p.completion_tokens}</span> tokens</div>
-    <div class="answer">${md(p.answer)}</div>`;
+    <div class="answer">${md(p.answer)}</div>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="receiptBtn" type="button">Copy sustainability receipt</button><span class="muted" id="receiptMsg" style="font-size:12px"></span></div>`;
+  LAST_RECEIPT = receipt(p);
+  $('#receiptBtn').onclick = async () => {
+    try { await navigator.clipboard.writeText(LAST_RECEIPT); $('#receiptMsg').textContent = 'Copied ✓'; }
+    catch(e){ $('#receiptMsg').textContent = 'Copy failed — select the text in the console'; console.log(LAST_RECEIPT); }
+  };
 }
 
 function renderVs(p, b){
