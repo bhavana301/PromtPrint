@@ -1,5 +1,6 @@
 """Thin OpenAI wrapper with token accounting, plus a deterministic mock for keyless demos."""
 import hashlib
+import os
 import math
 import re
 import time
@@ -16,7 +17,7 @@ if not MOCK:
 _effort_supported: dict[str, bool] = {}
 
 
-def _retry(fn, tries: int = 6):
+def _retry(fn, tries: int = int(os.getenv("RETRY_TRIES", "8"))):
     """Retry on rate limits / transient errors (free tiers return 429 often)."""
     delay = 2.0
     for i in range(tries):
@@ -28,7 +29,7 @@ def _retry(fn, tries: int = 6):
             if not transient or i == tries - 1:
                 raise
             time.sleep(delay)
-            delay = min(delay * 2, 30)
+            delay = min(delay * 2, 60)
 
 
 def chat(tier: str, messages: list[dict], effort: str | None = "default") -> dict:

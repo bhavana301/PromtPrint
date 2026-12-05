@@ -115,18 +115,46 @@ def _one(item, run_org):
     return res
 
 
+# A smaller, still-representative set for rate-limited free tiers (BENCH_SET=quick).
+QUICK_IDS = ["sp1", "sp2", "f1", "f3", "f5", "m1", "m4", "m5", "x1", "x4", "w1", "w2", "s1",
+             "c1", "c4", "r1", "r4", "p1", "p2", "p3", "p6", "p7"]
+
+
+def _one_safe(item, run_org, delay):
+    """One prompt; a failure (e.g. persistent 429) skips that prompt instead of killing the run."""
+    try:
+        return _one(item, run_org)
+    except Exception as e:
+        with _lock:
+            STATE["done"] += 1
+            STATE["skipped"] = STATE.get("skipped", 0) + 1
+            STATE["last_skip"] = f"{item['id']}: {type(e).__name__}"
+        return None
+    finally:
+        if delay:
+            time.sleep(delay)
+
+
 def run(workers: int = int(os.getenv("BENCH_WORKERS", "2"))) -> dict:
     items = json.load(open(os.path.join(HERE, "prompts.json")))
+    if os.getenv("BENCH_SET", "full").lower() == "quick":
+        items = [i for i in items if i["id"] in QUICK_IDS]
+    delay = float(os.getenv("BENCH_DELAY", "0"))
     run_org = f"bench-{int(time.time())}"
     with _lock:
-        STATE.update(running=True, done=0, total=len(items), error=None, started=time.time())
+        STATE.update(running=True, done=0, total=len(items), error=None, started=time.time(),
+                     skipped=0, last_skip=None)
     try:
         results = []
         for phase in (1, 2):  # phase 2 = repeats, so the cache has something to reuse
             batch = [i for i in items if i.get("phase", 1) == phase]
             with ThreadPoolExecutor(workers) as ex:
-                results += list(ex.map(lambda it: _one(it, run_org), batch))
+                results += [r for r in ex.map(lambda it: _one_safe(it, run_org, delay), batch) if r]
+        if not results:
+            raise RuntimeError("every prompt failed (rate limit?). Free tiers have per-minute and per-day caps: "
+                               "wait a minute, set BENCH_SET=quick and BENCH_DELAY=5, or use a paid key.")
         summary = summarize(results)
+        summary["skipped"] = STATE.get("skipped", 0)
         out = {"run_id": run_org, "mock": MOCK, "models": MODELS, "finished": time.time(),
                "summary": summary, "results": results}
         json.dump(out, open(RESULTS, "w"), indent=1)
