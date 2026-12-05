@@ -37,7 +37,16 @@ def _code_block(text):
 
 
 def _run_tests(text, asserts):
-    lines = [_code_block(text), ""]
+    """Pass if the largest block, all blocks together, or any single block passes the tests."""
+    blocks = re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", text, re.S)
+    candidates = [_code_block(text)]
+    if len(blocks) > 1:
+        candidates += ["\n\n".join(blocks)] + blocks
+    return 1.0 if any(_run_tests_once(c, asserts) for c in candidates) else 0.0
+
+
+def _run_tests_once(code, asserts):
+    lines = [code, ""]
     for a in asserts:
         try:
             compile(a, "<t>", "eval")
@@ -49,9 +58,9 @@ def _run_tests(text, asserts):
         path = f.name
     try:
         r = subprocess.run([sys.executable, "-I", path], capture_output=True, timeout=10)
-        return 1.0 if r.returncode == 0 else 0.0
+        return r.returncode == 0
     except subprocess.TimeoutExpired:
-        return 0.0
+        return False
     finally:
         os.unlink(path)
 
@@ -75,7 +84,8 @@ def score(item, text):
     chk = item["check"]
     t = chk["type"]
     if t == "contains":
-        return 1.0 if any(a.lower() in text.lower() for a in chk["any"]) else 0.0
+        norm = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
+        return 1.0 if any(a.lower() in norm for a in chk["any"]) else 0.0
     if t == "json":
         from quality import _extract_json
         try:

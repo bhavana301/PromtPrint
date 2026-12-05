@@ -28,6 +28,36 @@ def check(prompt: str, category: str, resp: dict) -> tuple[bool, list[str]]:
             issues.append("asked for JSON, got invalid JSON")
     if category == "code" and not re.search(r"```|\bdef |\bfunction\b|\bclass |=>|SELECT ", text):
         issues.append("asked for code, got no code")
+    if category == "code":
+        issues += _code_issues(prompt, text)
     if category == "math" and not re.search(r"\d", text):
         issues.append("math question, no number in answer")
     return (not issues), issues
+
+
+def _python_blocks(text: str) -> list[str]:
+    return re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", text, re.S)
+
+
+def _code_issues(prompt: str, text: str) -> list[str]:
+    """Deterministic code checks: the requested function/class exists and the Python parses."""
+    issues = []
+    if not re.search(r"\bpython\b", prompt, re.I):
+        return issues
+    names = re.findall(r"\b(?:function|class)\s+([A-Za-z_]\w*)\s*\(", prompt)
+    code = "\n".join(_python_blocks(text)) or text
+    for n in names:
+        if not re.search(rf"\b(?:def|class)\s+{re.escape(n)}\b", code):
+            issues.append(f"requested {n}() is missing")
+    blocks = _python_blocks(text)
+    if blocks and not any(_parses(b) for b in blocks):
+        issues.append("Python code does not parse")
+    return issues
+
+
+def _parses(src: str) -> bool:
+    try:
+        compile(src, "<answer>", "exec")
+        return True
+    except SyntaxError:
+        return False

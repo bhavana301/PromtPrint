@@ -29,6 +29,7 @@ COMPLEX = [
     (r"\b(trade-?offs?|pros and cons|compare and contrast)\b", "trade-off analysis"),
     (r"\b(optimi[sz]e|refactor|debug|root cause)\b", "debug / optimize"),
     (r"\b(strategy|roadmap|migration plan|migrate)\b", "multi-step planning"),
+    (r"\b(step[- ]by[- ]step|zero[- ]downtime|monolith|microservices?)\b", "multi-stage engineering plan"),
     (r"\b(how many ways|probability|combinatoric\w*|expected value)\b", "combinatorics / probability"),
     (r"\b(lru|dynamic programming|graph algorithm|time complexity)\b", "algorithmic reasoning"),
 ]
