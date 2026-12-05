@@ -84,7 +84,7 @@ def score(item, text):
     chk = item["check"]
     t = chk["type"]
     if t == "contains":
-        norm = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
+        norm = re.sub(r"[*_`]+", "", text).replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
         return 1.0 if any(a.lower() in norm for a in chk["any"]) else 0.0
     if t == "json":
         from quality import _extract_json
