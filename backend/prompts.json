@@ -1,0 +1,497 @@
+[
+ {
+  "id": "sp1",
+  "category": "spelling",
+  "prompt": "Correct the spelling: accomodation",
+  "check": {
+   "type": "contains",
+   "any": [
+    "accommodation"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "sp2",
+  "category": "spelling",
+  "prompt": "Fix the typo: 'Teh meeting is at noon.'",
+  "check": {
+   "type": "contains",
+   "any": [
+    "The meeting"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "sp3",
+  "category": "spelling",
+  "prompt": "Fix the grammar: 'She don't like apples.'",
+  "check": {
+   "type": "contains",
+   "any": [
+    "doesn't",
+    "does not"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "sp4",
+  "category": "spelling",
+  "prompt": "Correct the spelling of 'definately'.",
+  "check": {
+   "type": "contains",
+   "any": [
+    "definitely"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "sp5",
+  "category": "spelling",
+  "prompt": "What is the plural of 'cactus'?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "cacti",
+    "cactuses"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "f1",
+  "category": "factual",
+  "prompt": "What is the capital of Japan?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Tokyo"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "f2",
+  "category": "factual",
+  "prompt": "What is the chemical symbol for gold?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Au"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "f3",
+  "category": "factual",
+  "prompt": "Who wrote Pride and Prejudice?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Austen"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "f4",
+  "category": "factual",
+  "prompt": "What is the boiling point of water at sea level in Fahrenheit?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "212"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "f5",
+  "category": "factual",
+  "prompt": "Which is the largest planet in the solar system?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Jupiter"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "m1",
+  "category": "math",
+  "prompt": "What is 17 * 23?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "391"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "m2",
+  "category": "math",
+  "prompt": "A train travels 120 km in 1.5 hours. What is its average speed in km/h?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "80"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "m3",
+  "category": "math",
+  "prompt": "A shirt costs $40 and is 25% off. What is the sale price?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "30"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "m4",
+  "category": "math",
+  "prompt": "Solve for x: 3x + 7 = 22",
+  "check": {
+   "type": "contains",
+   "any": [
+    "5"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "m5",
+  "category": "math",
+  "prompt": "In how many ways can 5 people sit in a row if two specific people refuse to sit next to each other?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "72"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "x1",
+  "category": "extraction",
+  "prompt": "Extract name, email and company as JSON from: 'Hi, I'm Maria Lopez from Acme Corp, reach me at maria@acme.com'",
+  "check": {
+   "type": "json",
+   "contains": [
+    "maria@acme.com",
+    "Acme"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "x2",
+  "category": "extraction",
+  "prompt": "Return JSON with keys city and date from: 'The conference will be held in Boston on March 14, 2027.'",
+  "check": {
+   "type": "json",
+   "contains": [
+    "Boston",
+    "14"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "x3",
+  "category": "extraction",
+  "prompt": "Extract all the prices as a JSON list of numbers: 'Coffee $3.50, bagel $2.25, juice $4.'",
+  "check": {
+   "type": "json",
+   "contains": [
+    "3.5",
+    "2.25",
+    "4"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "x4",
+  "category": "extraction",
+  "prompt": "Classify the sentiment of this review as positive, negative or neutral: 'The battery died after two days and support never replied.'",
+  "check": {
+   "type": "contains",
+   "any": [
+    "negative",
+    "Negative"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "x5",
+  "category": "extraction",
+  "prompt": "Extract the product name and quantity as JSON: 'Please ship 12 units of the UltraWidget 3000 to our warehouse.'",
+  "check": {
+   "type": "json",
+   "contains": [
+    "12",
+    "UltraWidget"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "w1",
+  "category": "writing",
+  "prompt": "Write a short professional email asking a former colleague for a referral to a data science role at their company.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "w2",
+  "category": "writing",
+  "prompt": "Write a polite two-sentence message declining a meeting invitation because of a schedule conflict.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "w3",
+  "category": "writing",
+  "prompt": "Write a 40-word product description for a reusable bamboo water bottle.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "w4",
+  "category": "writing",
+  "prompt": "Write a tweet announcing that our caf\u00e9 now offers oat milk at no extra charge.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "s1",
+  "category": "summarize",
+  "prompt": "Summarize in one sentence: Photosynthesis is the process by which green plants and some other organisms use sunlight to synthesize foods from carbon dioxide and water. It generally involves the green pigment chlorophyll and generates oxygen as a byproduct.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "s2",
+  "category": "summarize",
+  "prompt": "Summarize in two bullet points: Remote work increased sharply after 2020. Companies reported lower office costs but some struggled with onboarding and collaboration. Many settled on hybrid schedules with two or three office days per week.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "s3",
+  "category": "summarize",
+  "prompt": "Give a one-line TL;DR: The city council voted 7-2 to expand protected bike lanes on three downtown streets, citing a rise in cycling commuters and a goal of cutting traffic injuries by half by 2030.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "c1",
+  "category": "coding",
+  "prompt": "Write a Python function is_palindrome(s) that ignores case and non-alphanumeric characters.",
+  "check": {
+   "type": "pytest",
+   "asserts": [
+    "is_palindrome('A man, a plan, a canal: Panama') == True",
+    "is_palindrome('hello') == False",
+    "is_palindrome('') == True"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "c2",
+  "category": "coding",
+  "prompt": "Write a Python function fizzbuzz(n) that returns a list of strings from 1 to n using the FizzBuzz rules.",
+  "check": {
+   "type": "pytest",
+   "asserts": [
+    "fizzbuzz(5) == ['1','2','Fizz','4','Buzz']",
+    "fizzbuzz(15)[-1] == 'FizzBuzz'"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "c3",
+  "category": "coding",
+  "prompt": "Write a Python function reverse_words(s) that reverses the order of words in a sentence.",
+  "check": {
+   "type": "pytest",
+   "asserts": [
+    "reverse_words('hello big world') == 'world big hello'"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "c4",
+  "category": "coding",
+  "prompt": "Write a Python function merge_intervals(intervals) that merges overlapping intervals given as a list of [start, end] lists and returns them sorted.",
+  "check": {
+   "type": "pytest",
+   "asserts": [
+    "merge_intervals([[1,3],[2,6],[8,10],[15,18]]) == [[1,6],[8,10],[15,18]]",
+    "merge_intervals([[1,4],[4,5]]) == [[1,5]]"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "c5",
+  "category": "coding",
+  "prompt": "Implement an LRU cache in Python as a class LRUCache(capacity) with get(key) returning -1 if missing and put(key, value), both O(1).",
+  "check": {
+   "type": "pytest",
+   "asserts": [
+    "c = LRUCache(2); c.put(1,1); c.put(2,2); assert c.get(1) == 1; c.put(3,3); assert c.get(2) == -1; True"
+   ]
+  },
+  "phase": 1
+ },
+ {
+  "id": "r1",
+  "category": "complex",
+  "prompt": "Design a distributed rate limiter for an API gateway serving 1M requests per second across multiple regions. Discuss consistency trade-offs.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "r2",
+  "category": "complex",
+  "prompt": "Explain the trade-offs between strong and eventual consistency for a payments ledger, and recommend an architecture.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "r3",
+  "category": "complex",
+  "prompt": "Propose a step-by-step migration plan from a monolith to microservices for an e-commerce company with zero downtime.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "r4",
+  "category": "complex",
+  "prompt": "Debug this: two threads increment a shared counter 1,000,000 times each in Python and the final value is sometimes less than 2,000,000. Explain the root cause and fix it.",
+  "check": {
+   "type": "judge"
+  },
+  "phase": 1
+ },
+ {
+  "id": "p1",
+  "category": "repeat",
+  "prompt": "What is the capital of Japan?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Tokyo"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p2",
+  "category": "repeat",
+  "prompt": "Tell me Japan's capital city.",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Tokyo"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p3",
+  "category": "repeat",
+  "prompt": "Who is the author of Pride and Prejudice?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Austen"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p4",
+  "category": "repeat",
+  "prompt": "What's the biggest planet in the solar system?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Jupiter"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p5",
+  "category": "repeat",
+  "prompt": "what is the chemical symbol for gold",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Au"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p6",
+  "category": "repeat",
+  "prompt": "Correct the spelling: accomodation",
+  "check": {
+   "type": "contains",
+   "any": [
+    "accommodation"
+   ]
+  },
+  "phase": 2
+ },
+ {
+  "id": "p7",
+  "category": "repeat",
+  "prompt": "What is the capital of Germany?",
+  "check": {
+   "type": "contains",
+   "any": [
+    "Berlin"
+   ]
+  },
+  "phase": 2
+ }
+]

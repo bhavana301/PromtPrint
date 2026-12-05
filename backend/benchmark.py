@@ -1,0 +1,190 @@
+"""Benchmark Lab: conventional (always the full model, no cache) vs PromptPrint on the same prompts.
+
+Everything is measured from real API usage: cost from tokens, latency, generation calls, quality.
+Quality: objective checks where an answer is checkable (contains / JSON / unit tests);
+for open-ended prompts a judge model compares PromptPrint's answer to the baseline answer.
+Judge cost is reported separately (it is evaluation, not serving).
+
+Run from the CLI:  python benchmark.py   (or press "Run benchmark" in the UI)
+"""
+import json
+import os
+import re
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+import db
+import gateway
+import impact
+import llm
+from config import MOCK, MODELS, JUDGE_MODEL_TIER
+
+HERE = os.path.dirname(__file__)
+RESULTS = os.path.join(HERE, "data", "benchmark_latest.json")
+STATE = {"running": False, "done": 0, "total": 0, "error": None, "started": None}
+_lock = threading.Lock()
+
+
+# ---------------------------------------------------------------- scoring
+def _code_block(text):
+    m = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
+    return max(m, key=len) if m else text
+
+
+def _run_tests(text, asserts):
+    lines = [_code_block(text), ""]
+    for a in asserts:
+        try:
+            compile(a, "<t>", "eval")
+            lines.append(f"assert ({a})")
+        except SyntaxError:
+            lines.append(a)
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
+        f.write("\n".join(lines))
+        path = f.name
+    try:
+        r = subprocess.run([sys.executable, "-I", path], capture_output=True, timeout=10)
+        return 1.0 if r.returncode == 0 else 0.0
+    except subprocess.TimeoutExpired:
+        return 0.0
+    finally:
+        os.unlink(path)
+
+
+def _judge(prompt, reference, candidate):
+    if MOCK:
+        return 1.0, 0.0
+    msg = [
+        {"role": "system", "content": "You are a strict evaluator. Compare CANDIDATE to REFERENCE for the PROMPT. "
+                                      "Score 1.0 if CANDIDATE is as correct and useful as REFERENCE (length alone does not matter), "
+                                      "0.5 if somewhat worse, 0.0 if clearly worse or wrong. Reply only JSON: {\"score\": <number>}"},
+        {"role": "user", "content": f"PROMPT:\n{prompt}\n\nREFERENCE:\n{reference}\n\nCANDIDATE:\n{candidate}"},
+    ]
+    r = llm.chat(JUDGE_MODEL_TIER, msg, effort="low")
+    c = impact.tier_cost(JUDGE_MODEL_TIER, r["prompt_tokens"], r["completion_tokens"])
+    m = re.search(r"([01](?:\.\d+)?)", r["text"])
+    return (float(m.group(1)) if m else 0.5), c
+
+
+def score(item, text):
+    chk = item["check"]
+    t = chk["type"]
+    if t == "contains":
+        return 1.0 if any(a.lower() in text.lower() for a in chk["any"]) else 0.0
+    if t == "json":
+        from quality import _extract_json
+        try:
+            blob = json.dumps(_extract_json(text))
+        except Exception:
+            return 0.0
+        return 1.0 if all(s.lower() in blob.lower() for s in chk["contains"]) else 0.5
+    if t == "pytest":
+        return _run_tests(text, chk["asserts"])
+    return None  # judged later
+
+
+# ---------------------------------------------------------------- run
+def _one(item, run_org):
+    msgs = [{"role": "user", "content": item["prompt"]}]
+    base = gateway.baseline(msgs)
+    pp = gateway.handle(msgs, org=run_org, log=True)
+    res = {
+        "id": item["id"], "category": item["category"], "prompt": item["prompt"],
+        "route": "cache" if pp["source"].startswith("cache") else pp["tier"],
+        "escalated": bool(pp["escalated"]),
+        "base_cost": base["cost"], "pp_cost": pp["total_cost"],
+        "base_latency_ms": base["latency_ms"], "pp_latency_ms": pp["latency_ms"],
+        "base_energy_wh": base["energy_wh"], "pp_energy_wh": pp["energy_wh"],
+        "base_generations": 1, "pp_generations": pp["generations"],
+        "base_answer": base["text"], "pp_answer": pp["answer"],
+    }
+    sb, sp = score(item, base["text"]), score(item, pp["answer"])
+    judge_cost = 0.0
+    if sb is None:  # open-ended: baseline is the reference
+        sp, judge_cost = _judge(item["prompt"], base["text"], pp["answer"])
+        sb = 1.0
+    res.update({"base_score": sb, "pp_score": sp, "judge_cost": judge_cost,
+                "scoring": item["check"]["type"]})
+    with _lock:
+        STATE["done"] += 1
+    return res
+
+
+def run(workers: int = 6) -> dict:
+    items = json.load(open(os.path.join(HERE, "prompts.json")))
+    run_org = f"bench-{int(time.time())}"
+    with _lock:
+        STATE.update(running=True, done=0, total=len(items), error=None, started=time.time())
+    try:
+        results = []
+        for phase in (1, 2):  # phase 2 = repeats, so the cache has something to reuse
+            batch = [i for i in items if i.get("phase", 1) == phase]
+            with ThreadPoolExecutor(workers) as ex:
+                results += list(ex.map(lambda it: _one(it, run_org), batch))
+        summary = summarize(results)
+        out = {"run_id": run_org, "mock": MOCK, "models": MODELS, "finished": time.time(),
+               "summary": summary, "results": results}
+        json.dump(out, open(RESULTS, "w"), indent=1)
+        return out
+    except Exception as e:  # surface in UI
+        STATE["error"] = repr(e)
+        raise
+    finally:
+        STATE["running"] = False
+
+
+def summarize(results):
+    n = len(results)
+    bc = sum(r["base_cost"] for r in results)
+    pc = sum(r["pp_cost"] for r in results)
+    be = sum(r["base_energy_wh"] for r in results)
+    pe = sum(r["pp_energy_wh"] for r in results)
+    bq = sum(r["base_score"] for r in results)
+    pq = sum(r["pp_score"] for r in results)
+    bg = sum(r["base_generations"] for r in results)
+    pg = sum(r["pp_generations"] for r in results)
+    mix = {}
+    for r in results:
+        mix[r["route"]] = mix.get(r["route"], 0) + 1
+    cats = {}
+    for r in results:
+        c = cats.setdefault(r["category"], {"n": 0, "base_cost": 0, "pp_cost": 0, "base_q": 0, "pp_q": 0, "routes": {}})
+        c["n"] += 1; c["base_cost"] += r["base_cost"]; c["pp_cost"] += r["pp_cost"]
+        c["base_q"] += r["base_score"]; c["pp_q"] += r["pp_score"]
+        c["routes"][r["route"]] = c["routes"].get(r["route"], 0) + 1
+    s = {
+        "n": n,
+        "cost_baseline": bc, "cost_promptprint": pc,
+        "cost_reduction_pct": (1 - pc / bc) * 100 if bc else 0,
+        "energy_reduction_pct": (1 - pe / be) * 100 if be else 0,
+        "energy_saved_wh": be - pe,
+        "generations_baseline": bg, "generations_promptprint": pg,
+        "generations_avoided": bg - pg,
+        "quality_baseline_pct": bq / n * 100, "quality_promptprint_pct": pq / n * 100,
+        "quality_retained_pct": pq / bq * 100 if bq else 0,
+        "median_latency_baseline_ms": statistics.median(r["base_latency_ms"] for r in results),
+        "median_latency_promptprint_ms": statistics.median(r["pp_latency_ms"] for r in results),
+        "escalations": sum(r["escalated"] for r in results),
+        "judge_cost": sum(r["judge_cost"] for r in results),
+        "mix": mix, "by_category": cats,
+    }
+    s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut inference cost by {s['cost_reduction_pct']:.0f}% "
+                     f"and avoided {s['generations_avoided']} model generations while keeping "
+                     f"{s['quality_retained_pct']:.0f}% of baseline answer quality.")
+    return s
+
+
+def latest():
+    return json.load(open(RESULTS)) if os.path.exists(RESULTS) else None
+
+
+if __name__ == "__main__":
+    out = run()
+    s = out["summary"]
+    print(s["headline"])
+    print(json.dumps({k: v for k, v in s.items() if k not in ("by_category",)}, indent=1))

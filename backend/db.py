@@ -1,0 +1,91 @@
+"""SQLite storage for the request log and the response cache."""
+import json
+import os
+import sqlite3
+import threading
+import time
+
+import numpy as np
+
+from config import DB_PATH
+
+_lock = threading.Lock()
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+_conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+_conn.row_factory = sqlite3.Row
+
+with _lock:
+    _conn.executescript("""
+    CREATE TABLE IF NOT EXISTS requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts REAL, org TEXT, prompt TEXT, source TEXT, tier TEXT, model TEXT,
+        prompt_tokens INTEGER, completion_tokens INTEGER,
+        cost REAL, overhead_cost REAL, baseline_cost REAL,
+        energy_wh REAL, baseline_energy_wh REAL,
+        latency_ms INTEGER, escalated INTEGER, generations INTEGER, reasons TEXT
+    );
+    CREATE TABLE IF NOT EXISTS cache (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts REAL, namespace TEXT, norm_key TEXT, prompt TEXT, answer TEXT,
+        tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, vector BLOB
+    );
+    CREATE INDEX IF NOT EXISTS idx_cache_key ON cache(namespace, norm_key);
+    """)
+    _conn.commit()
+
+
+def log_request(row: dict) -> None:
+    cols = ["ts", "org", "prompt", "source", "tier", "model", "prompt_tokens", "completion_tokens",
+            "cost", "overhead_cost", "baseline_cost", "energy_wh", "baseline_energy_wh",
+            "latency_ms", "escalated", "generations", "reasons"]
+    row = {**row, "ts": time.time(), "reasons": json.dumps(row.get("reasons", []))}
+    with _lock:
+        _conn.execute(f"INSERT INTO requests ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
+                      [row.get(c) for c in cols])
+        _conn.commit()
+
+
+def fetch_requests(org: str | None = None) -> list[dict]:
+    with _lock:
+        if org:
+            cur = _conn.execute("SELECT * FROM requests WHERE org=? ORDER BY id", (org,))
+        else:
+            cur = _conn.execute("SELECT * FROM requests ORDER BY id")
+        return [dict(r) for r in cur.fetchall()]
+
+
+def cache_put(namespace, norm_key, prompt, answer, tier, ptok, ctok, vector):
+    blob = vector.astype(np.float32).tobytes() if vector is not None else None
+    with _lock:
+        _conn.execute("INSERT INTO cache (ts,namespace,norm_key,prompt,answer,tier,prompt_tokens,completion_tokens,vector)"
+                      " VALUES (?,?,?,?,?,?,?,?,?)",
+                      (time.time(), namespace, norm_key, prompt, answer, tier, ptok, ctok, blob))
+        _conn.commit()
+
+
+def cache_exact(namespace, norm_key):
+    with _lock:
+        r = _conn.execute("SELECT * FROM cache WHERE namespace=? AND norm_key=? ORDER BY id DESC LIMIT 1",
+                          (namespace, norm_key)).fetchone()
+    return dict(r) if r else None
+
+
+def cache_vectors(namespace):
+    with _lock:
+        rows = _conn.execute("SELECT * FROM cache WHERE namespace=? AND vector IS NOT NULL", (namespace,)).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["vector"] = np.frombuffer(d["vector"], dtype=np.float32)
+        out.append(d)
+    return out
+
+
+def reset(org: str | None = None):
+    with _lock:
+        if org:
+            _conn.execute("DELETE FROM requests WHERE org=?", (org,))
+        else:
+            _conn.execute("DELETE FROM requests")
+            _conn.execute("DELETE FROM cache")
+        _conn.commit()
