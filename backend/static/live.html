@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try PromptPrint live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --text:#131316; --muted:#5e5f6e; --line:#e5e7eb; --panel:#fff; --surface:#fafafa;
+    --green:#16a34a; --ink:#15803d; --tint:#f0fdf4; --waste:#dc2626;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+    --mono:'Geist Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#fff;color:var(--text);font:400 15px/1.55 Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+  .mono,code,pre,kbd,.v,.num,.ticker b,.headline em,.model{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  h1,h2,h3,p{margin:0}
+  h1{font-size:30px;font-weight:600;line-height:1.25;letter-spacing:-.04em}
+  h2,.logo{font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.035em}
+  h3,.label,th{font-size:12px;line-height:1.5;letter-spacing:.06em;text-transform:uppercase;font-weight:550;color:var(--muted)}
+  small,.badge,.est,.chip,.n,kbd,footer{font-size:12px}
+  .logo,.badge,.btn,.chip,nav button,.card-title,.row,.tg{display:inline-flex;align-items:center}
+  .logo{font-weight:700;letter-spacing:-.045em}
+  .logo span{color:var(--green)}
+  .brand-icon{width:28px;height:32px;margin-right:8px}
+  .badge,.est{display:inline-flex;align-items:center;background:#f4f4f5;color:var(--muted);padding:2px 8px;border-radius:99px;white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:500}
+  .badge{gap:6px;letter-spacing:.06em}
+  .badge:before,.tierdot{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#84848e}
+  .badge.live:before{background:var(--green)}
+  .est{margin-left:4px;vertical-align:middle}
+  .muted,.sub,.n,small,footer{color:var(--muted)}
+  .sub{margin-top:8px;max-width:80ch}
+  .title-area{position:relative;isolation:isolate;padding:40px 0 32px}
+  .title-area:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(circle,#e5e7eb 1px,transparent 1.25px) center / 24px 24px;
+    mask-image:radial-gradient(ellipse 66% 75% at 70% 43%,black 16%,transparent 100%)}
+  .card{min-width:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:24px;box-shadow:var(--shadow);transition:border-color .15s}
+  .card:hover,.chip:hover,.ghost:hover{border-color:#d1d5db}
+  button,input,textarea{color:inherit;font:inherit}
+  button{cursor:pointer}
+  button:disabled{cursor:wait;opacity:.6}
+  button,a,textarea,input{transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+  :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  textarea,input[type=text]{width:100%;display:block;background:white;border:1px solid #d1d5db;border-radius:10px;padding:16px}
+  textarea{min-height:152px;resize:vertical}
+  textarea:focus,input[type=text]:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+  ::placeholder{color:var(--muted)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip,.btn{justify-content:center;background:white;border:1px solid var(--line);gap:8px;font-weight:500;line-height:1.5}
+  .chip{padding:6px 12px;border-radius:99px}
+  .btn{border-radius:8px;min-height:42px;padding:8px 16px;font-weight:550;box-shadow:var(--shadow)}
+  .btn:not(.ghost){color:white;background:var(--text);border-color:var(--text);box-shadow:inset 0 1px 0 #ffffff24,0 1px 2px #10182814}
+  .btn:not(.ghost):hover{background-color:#29292e}
+  .chip:hover,.btn.ghost:hover{background:var(--surface)}
+  .ok,a{color:var(--ink)}
+  .pill{display:inline-flex;font-family:var(--mono);color:var(--text);font-size:30px;letter-spacing:-.04em;font-weight:600;line-height:1.25}
+  .pill.t-nano,.pill.t-cache{background:var(--tint);border-radius:99px;padding:2px 16px}
+  .icon{width:18px;height:18px;flex:none}
+  @media(max-width:640px){
+    .title-area{padding:24px 0}
+    .title-area:before{mask-image:radial-gradient(ellipse 60% 75% at 100% 40%,black,transparent)}
+    .card{padding:16px}
+  }
+  @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+  body{background:var(--surface);min-height:100vh}
+  header{position:sticky;top:0;background:white;z-index:1;border-bottom:1px solid var(--line)}
+  .shell,main{width:min(560px,calc(100% - 32px));margin:auto}
+  .shell{display:flex;align-items:center;justify-content:space-between;padding:16px 0}
+  label{display:block;margin-bottom:8px;font-weight:500}
+  input[type=text]{padding:12px 16px;margin-bottom:16px}
+  textarea{min-height:128px}
+  .chips{margin:16px 0 24px}
+  .chip{min-height:40px}
+  .btn{width:100%;min-height:48px}
+  #status:not(:empty),article{margin:16px 0 32px}
+  article{overflow-wrap:anywhere}
+  #metrics{display:flex;flex-wrap:wrap;gap:8px 24px;margin:16px 0 8px}
+  #metrics span{display:block}
+  #metrics .label{line-height:22px}
+  #metrics .est{line-height:18px}
+  #metrics .v{font-size:20px;font-weight:500;letter-spacing:-.04em}
+  #metrics .label{margin-bottom:4px}
+  #answer{white-space:pre-wrap;border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+  @media(max-width:420px){.chip{padding:8px}}
+</style>
+</head>
+<body>
+<header><div class="shell"><div class="logo"><svg class="brand-icon" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+    <path d="M3 19v-3a13 13 0 0 1 26 0v4M4 26c3-5 3-8 3-10a9 9 0 0 1 18 0c0 6-1 10-3 15"/>
+    <path d="M8 29c3-6 3-11 3-13a5 5 0 0 1 10 0c0 7-1 11-4 17M12 32c3-6 4-11 4-16M27 27l1-3"/>
+  </svg>Prompt<span>Print</span></div><small id="mode" class="badge"></small></div></header>
+<main>
+<div class="title-area">
+  <h1>Try a prompt</h1>
+  <p class="sub">Your name and prompt appear on the shared dashboard.</p>
+</div>
+<form class="card">
+  <label for="name">Display name</label>
+  <input id="name" type="text" maxlength="40" placeholder="Guest" autocomplete="nickname">
+  <label for="prompt">Prompt</label>
+  <textarea id="prompt" required placeholder="Type a question or pick an example"></textarea>
+  <nav class="chips" aria-label="Examples">
+    <button class="chip" type="button">Fix a typo</button>
+    <button class="chip" type="button">Capital city</button>
+    <button class="chip" type="button">Logic puzzle</button>
+  </nav>
+  <button class="btn" id="send">Send <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+</form>
+<p role="status" id="status"></p>
+<article class="card" hidden>
+  <strong id="route"></strong>
+  <div id="metrics">
+    <div><span class="label">Energy used <small class="est">est.</small></span><span class="v"></span></div>
+    <div><span class="label">Cost saved</span><span class="v ok"></span></div>
+  </div>
+  <p id="reasons" class="muted"></p>
+  <div id="answer"></div>
+</article>
+</main>
+<script>
+const $ = s=>document.querySelector(s);
+const examples = [
+  'Correct the spelling: accomodation',
+  'What is the capital of Japan?',
+  'Three mislabeled fruit boxes are marked apples, oranges and mixed. Design a way to correct all labels with one draw and prove it works.'
+];
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{ $('#prompt').value=examples[i]; });
+fetch('/api/config').then(r=>r.json()).then(c=>{ $('#mode').textContent=c.mock?'MOCK MODE':'LIVE'; $('#mode').classList.toggle('live',!c.mock); });
+$('form').onsubmit = async e=>{
+  e.preventDefault();
+  const prompt = $('#prompt').value.trim();
+  if (!prompt || $('#send').disabled) return;
+  const name = $('#name').value.trim() || 'Guest';
+  $('#send').disabled = true;
+  $('article').hidden = true;
+  $('#status').textContent = 'Routing your request…';
+  try {
+    const response = await fetch('/v1/chat/completions',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-PromptPrint-Org':'live:'+encodeURIComponent(name).replaceAll('%20',' ')},
+      body:JSON.stringify({model:'promptprint-auto',messages:[{role:'user',content:prompt}]})
+    });
+    if (!response.ok) throw Error('Request failed. Try again.');
+    const data = await response.json();
+    const m = data.promptprint;
+    $('#route').className = 'pill t-'+m.route;
+    $('#route').textContent = m.route.toUpperCase();
+    $('#metrics .v').textContent = m.energy_wh.toFixed(5)+' Wh';
+    $('#metrics .ok').textContent = m.saved_pct+'%';
+    $('#reasons').textContent = m.reasons.join(' · ');
+    $('#answer').textContent = data.choices[0].message.content.replaceAll('**','');
+    $('#status').textContent = '';
+    $('article').hidden = false;
+    $('article').scrollIntoView({block:'nearest'});
+  } catch(err){ $('#status').textContent = err.message; }
+  finally { $('#send').disabled = false; }
+};
+</script>
+</body>
+</html>

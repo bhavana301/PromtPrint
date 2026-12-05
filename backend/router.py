@@ -46,7 +46,7 @@ def detect_category(prompt: str) -> str:
     return "general"
 
 
-def route(prompt: str, messages: list[dict] | None = None) -> dict:
+def route(prompt: str, messages: list[dict] | None = None, *, local_only: bool = False) -> dict:
     p = prompt.lower()
     score, reasons, fired = 0, [], 0
     approx_tokens = len(prompt) // 4
@@ -78,7 +78,7 @@ def route(prompt: str, messages: list[dict] | None = None) -> dict:
     classifier_used, classifier_usage = False, None
 
     if fired == 0 and approx_tokens <= 350:
-        if USE_LLM_CLASSIFIER and not MOCK:
+        if not local_only and USE_LLM_CLASSIFIER and not MOCK:
             tier, classifier_usage = _classify(prompt)
             classifier_used = True
             reasons.append(f"? ambiguous → nano classifier said '{tier}'")

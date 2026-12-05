@@ -8,13 +8,14 @@ import uuid
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 import benchmark
 import db
 import gateway
 import impact
-from config import (CARBON_G_PER_KWH, MOCK, MODELS, PRICING, WATER_L_PER_KWH, WH_PER_1K_TOKENS)
+import xray
+from config import (BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, CARBON_G_PER_KWH, MOCK, MODELS, PRICING, WATER_L_PER_KWH, WH_PER_1K_TOKENS)
 
 app = FastAPI(title="PromptPrint", version="1.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
@@ -26,6 +27,11 @@ def index():
     return FileResponse(os.path.join(STATIC, "index.html"))
 
 
+@app.get("/live")
+def live():
+    return FileResponse(os.path.join(STATIC, "live.html"))
+
+
 @app.get("/api/config")
 def config():
     return {"mock": MOCK, "models": MODELS,
@@ -35,6 +41,28 @@ def config():
 
 
 # ------------------------------------------------------------------ playground
+class LogRow(BaseModel):
+    prompt: str = Field(min_length=1)
+    model: str | None = None
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    org: str | None = None
+
+
+class UsageLog(BaseModel):
+    rows: list[LogRow]
+
+
+@app.post("/api/xray")
+def analyse_log(body: UsageLog):
+    return xray.analyse([row.model_dump(exclude_none=True) for row in body.rows])
+
+
+@app.get("/api/xray/sample")
+def sample_report():
+    return xray.analyse(xray.sample_log())
+
+
 class Ask(BaseModel):
     prompt: str
     compare: bool = False
@@ -65,10 +93,19 @@ def stats(org: str | None = None):
     for i, r in enumerate(rows):
         cb += r["baseline_cost"]; cp += r["cost"] + r["overhead_cost"]
         cum.append({"i": i + 1, "baseline": cb, "promptprint": cp})
-    recent = [{k: r[k] for k in ("id", "prompt", "source", "tier", "model", "cost", "overhead_cost",
-                                 "baseline_cost", "latency_ms", "escalated")} | {"reasons": json.loads(r["reasons"])}
+    recent = [{k: r[k] for k in ("id", "org", "prompt", "source", "tier", "model", "cost", "overhead_cost",
+                                 "baseline_cost", "latency_ms", "escalated", "budget_capped")} | {"reasons": json.loads(r["reasons"])}
               for r in rows[-25:]][::-1]
-    return {"summary": s, "cumulative": cum[-400:], "recent": recent}
+    teams = {name: [] for name in ORG_BUDGETS_G_CO2 if org is None or name == org}
+    for row in rows:
+        teams.setdefault(row["org"], []).append(row)
+    orgs = [{"org": name, "requests": len(log),
+             "spent_co2_g": impact.carbon_g(sum(r["energy_wh"] for r in log)),
+             "budget_g": ORG_BUDGETS_G_CO2.get(name),
+             "capped_count": sum(r["budget_capped"] for r in log)}
+            for name, log in teams.items()]
+    return {"summary": s, "cumulative": cum[-400:], "recent": recent, "orgs": orgs,
+            "budget_warn_at": BUDGET_WARN_AT}
 
 
 @app.post("/api/reset")
@@ -107,22 +144,25 @@ def chat_completions(body: dict, x_promptprint_org: str | None = Header(default=
     r = gateway.handle(msgs, org=org)
     cid = f"chatcmpl-pp-{uuid.uuid4().hex[:12]}"
     meta = {"route": "cache" if r["source"].startswith("cache") else r["tier"], "model": r["model"],
-            "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
+            "budget": r["budget"], "budget_capped": r["budget_capped"],
+            "energy_wh": r["energy_wh"], "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
             "saved_pct": round(r["saved_pct"], 1), "reasons": r["reasons"]}
+    headers = {"X-PromptPrint-Route": meta["route"], "X-PromptPrint-Saved-Pct": str(meta["saved_pct"]),
+               "X-PromptPrint-Budget": meta["budget"]}
     if body.get("stream"):
         def gen():
             base = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": r["model"]}
             yield "data: " + json.dumps({**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": r["answer"]}, "finish_reason": None}]}) + "\n\n"
             yield "data: " + json.dumps({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}], "promptprint": meta}) + "\n\n"
             yield "data: [DONE]\n\n"
-        return StreamingResponse(gen(), media_type="text/event-stream")
+        return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)
     return JSONResponse({
         "id": cid, "object": "chat.completion", "created": int(time.time()), "model": r["model"],
         "choices": [{"index": 0, "message": {"role": "assistant", "content": r["answer"]}, "finish_reason": "stop"}],
         "usage": {"prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"],
                   "total_tokens": r["prompt_tokens"] + r["completion_tokens"]},
         "promptprint": meta,
-    }, headers={"X-PromptPrint-Route": meta["route"], "X-PromptPrint-Saved-Pct": str(meta["saved_pct"])})
+    }, headers=headers)
 
 
 @app.exception_handler(Exception)

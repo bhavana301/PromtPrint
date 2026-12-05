@@ -3,176 +3,382 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PromptPrint — intelligence without the unnecessary footprint</title>
+<title>PromptPrint: the carbon meter for AI. Same answers, a fraction of the footprint.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
-    --bg:#0a0d0b; --panel:#111612; --panel2:#151c17; --line:#212b24; --text:#e7ece5; --muted:#8b978d;
-    --lime:#b9f45c; --lime-d:#7fae35; --amber:#f5b546; --red:#ff6b5e; --sky:#7cc7ff; --violet:#b69cff;
-    --nano:#b9f45c; --mini:#7cc7ff; --full:#ff8f6b; --cache:#b69cff;
+    --text:#131316; --muted:#5e5f6e; --line:#e5e7eb; --panel:#fff; --surface:#fafafa;
+    --green:#16a34a; --ink:#15803d; --tint:#f0fdf4; --waste:#dc2626;
+    --shadow:0 1px 2px rgba(16,24,40,.04),0 1px 3px rgba(16,24,40,.06);
+    --mono:'Geist Mono',ui-monospace,monospace;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;font-size:15px}
-  .mono{font-family:'JetBrains Mono',ui-monospace,monospace}
-  a{color:var(--lime)}
-  header{display:flex;align-items:center;gap:20px;padding:18px 32px;border-bottom:1px solid var(--line);position:sticky;top:0;background:rgba(10,13,11,.92);backdrop-filter:blur(8px);z-index:10}
-  .logo{font-weight:700;font-size:20px;letter-spacing:-.02em}
-  .logo span{color:var(--lime)}
-  .tag{color:var(--muted);font-size:13px}
-  nav{margin-left:auto;display:flex;gap:4px}
-  nav button{background:none;border:1px solid transparent;color:var(--muted);padding:8px 14px;border-radius:999px;font:inherit;cursor:pointer}
-  nav button.on{color:var(--bg);background:var(--lime)}
-  nav button:not(.on):hover{border-color:var(--line);color:var(--text)}
-  .badge{font-size:11px;padding:3px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-  .badge.live{color:var(--lime);border-color:var(--lime-d)}
-  .ticker{display:flex;gap:36px;padding:10px 32px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted);overflow-x:auto;white-space:nowrap}
-  .ticker b{color:var(--text);font-weight:600}
-  main{padding:28px 32px 80px;max-width:1280px;margin:0 auto}
-  section{display:none} section.on{display:block}
-  h1{font-size:40px;letter-spacing:-.03em;margin:0 0 6px;line-height:1.05}
-  h2{font-size:22px;margin:0 0 14px;letter-spacing:-.01em}
-  h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px;font-weight:500}
-  .sub{color:var(--muted);margin:0 0 24px}
-  .grid{display:grid;gap:16px}
-  .g2{grid-template-columns:1.05fr 1fr} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
-  @media(max-width:960px){.g2,.g3,.g4{grid-template-columns:1fr}}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-  textarea{width:100%;min-height:120px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;color:var(--text);font:inherit;padding:14px;resize:vertical}
-  textarea:focus{outline:1px solid var(--lime-d)}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
-  .chip{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
-  .chip:hover{border-color:var(--lime-d)}
-  .chip small{color:var(--muted)}
-  .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-  .btn{background:var(--lime);color:#0a0d0b;border:0;border-radius:10px;padding:11px 18px;font:inherit;font-weight:700;cursor:pointer}
-  .btn:disabled{opacity:.5;cursor:wait}
-  .btn.ghost{background:none;color:var(--text);border:1px solid var(--line);font-weight:500}
-  label.tg{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;cursor:pointer}
-  .route{display:flex;align-items:baseline;gap:14px}
-  .route .pill{font-size:34px;font-weight:700;letter-spacing:-.02em}
-  .route .model{color:var(--muted)}
-  .t-nano{color:var(--nano)} .t-mini{color:var(--mini)} .t-full{color:var(--full)} .t-cache{color:var(--cache)}
-  .bg-nano{background:var(--nano)} .bg-mini{background:var(--mini)} .bg-full{background:var(--full)} .bg-cache{background:var(--cache)}
-  .trace{list-style:none;padding:0;margin:14px 0 0}
-  .trace li{display:flex;gap:10px;padding:7px 0;border-top:1px dashed var(--line);font-size:14px}
-  .trace .ic{width:18px;text-align:center}
-  .trace .st{min-width:132px;color:var(--text)}
-  .trace .dt{color:var(--muted)}
-  .reasons{margin:6px 0 0 28px;padding:0;list-style:none;font-size:13px;color:var(--muted)}
-  .metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
-  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-  .metric .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-  .metric .v{font-family:'JetBrains Mono',monospace;font-size:18px;margin-top:4px}
-  .answer{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px;line-height:1.55;max-height:380px;overflow:auto;font-size:14px}
-  .answer pre{background:#070908;border:1px solid var(--line);padding:10px;border-radius:8px;overflow:auto}
-  .answer code{font-family:'JetBrains Mono',monospace;font-size:12.5px}
-  .kpi .v{font-family:'JetBrains Mono',monospace;font-size:30px;margin:6px 0 2px;letter-spacing:-.02em}
-  .kpi .n{font-size:12px;color:var(--muted)}
-  .est{font-size:10px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--amber);margin-left:6px;vertical-align:middle}
-  table{width:100%;border-collapse:collapse;font-size:13px}
-  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
-  th{color:var(--muted);font-weight:500}
-  td.num,th.num{text-align:right;font-family:'JetBrains Mono',monospace}
-  .tierdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-  .headline{font-size:28px;line-height:1.25;letter-spacing:-.02em;margin:6px 0 4px}
-  .headline em{font-style:normal;color:var(--lime)}
-  .bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;margin-top:10px}
-  .bar>div{height:100%;background:var(--lime);width:0;transition:width .3s}
-  pre.snip{background:#070908;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13px;line-height:1.5}
-  .muted{color:var(--muted)} .ok{color:var(--lime)} .bad{color:var(--red)} .warn{color:var(--amber)}
-  .vs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
-  .spinner{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--lime);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:middle}
-  @keyframes sp{to{transform:rotate(360deg)}}
-  input[type=range]{width:100%;accent-color:var(--lime)}
-  .empty{color:var(--muted);padding:30px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+  body{margin:0;background:#fff;color:var(--text);font:400 15px/1.55 Geist,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+  .mono,code,pre,kbd,.v,.num,.ticker b,.headline em,.model{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  h1,h2,h3,p{margin:0}
+  h1{font-size:30px;font-weight:600;line-height:1.25;letter-spacing:-.04em}
+  h2,.logo{font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.035em}
+  h3,.label,th{font-size:12px;line-height:1.5;letter-spacing:.06em;text-transform:uppercase;font-weight:550;color:var(--muted)}
+  small,.badge,.est,.chip,.n,kbd,footer{font-size:12px}
+  .logo,.badge,.btn,.chip,nav button,.card-title,.row,.tg{display:inline-flex;align-items:center}
+  .logo{font-weight:700;letter-spacing:-.045em}
+  .logo span{color:var(--green)}
+  .brand-icon{width:28px;height:32px;margin-right:8px}
+  .badge,.est{display:inline-flex;align-items:center;background:#f4f4f5;color:var(--muted);padding:2px 8px;border-radius:99px;white-space:nowrap;letter-spacing:0;text-transform:none;font-weight:500}
+  .badge{gap:6px;letter-spacing:.06em}
+  .badge:before,.tierdot{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#84848e}
+  .badge.live:before{background:var(--green)}
+  .est{margin-left:4px;vertical-align:middle}
+  .muted,.sub,.n,small,footer{color:var(--muted)}
+  .sub{margin-top:8px;max-width:80ch;text-wrap:pretty}
+  .title-area{position:relative;isolation:isolate;padding:40px 0 32px}
+  .title-area:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(circle,#e5e7eb 1px,transparent 1.25px) center / 24px 24px;
+    mask-image:radial-gradient(ellipse 66% 75% at 70% 43%,black 16%,transparent 100%)}
+  .card{min-width:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:24px;box-shadow:var(--shadow);transition:border-color .15s}
+  .card:hover,.chip:hover,.ghost:hover{border-color:#d1d5db}
+  button,input,textarea{color:inherit;font:inherit}
+  button{cursor:pointer}
+  button:disabled{cursor:wait;opacity:.6}
+  button,a,textarea,input{transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s}
+  :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+  textarea,input[type=text]{width:100%;display:block;background:white;border:1px solid #d1d5db;border-radius:10px;padding:16px}
+  textarea{min-height:152px;resize:vertical}
+  textarea:focus,input[type=text]:focus{outline:none;border-color:var(--green);box-shadow:0 0 0 3px rgba(22,163,74,.15)}
+  ::placeholder{color:var(--muted)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip,.btn{justify-content:center;background:white;border:1px solid var(--line);gap:8px;font-weight:500;line-height:1.5}
+  .chip{padding:6px 12px;border-radius:99px}
+  .btn{border-radius:8px;min-height:42px;padding:8px 16px;font-weight:550;box-shadow:var(--shadow)}
+  .btn:not(.ghost){color:white;background:var(--text);border-color:var(--text);box-shadow:inset 0 1px 0 #ffffff24,0 1px 2px #10182814}
+  .btn:not(.ghost):hover{background-color:#29292e}
+  .chip:hover,.btn.ghost:hover{background:var(--surface)}
+  .ok,a{color:var(--ink)}
+  .pill{display:inline-flex;font-family:var(--mono);color:var(--text);font-size:30px;letter-spacing:-.04em;font-weight:600;line-height:1.25}
+  .pill.t-nano,.pill.t-cache{background:var(--tint);border-radius:99px;padding:2px 16px}
+  .icon{width:18px;height:18px;flex:none}
+  @media(max-width:640px){
+    .title-area{padding:24px 0}
+    .title-area:before{mask-image:radial-gradient(ellipse 60% 75% at 100% 40%,black,transparent)}
+    .card{padding:16px}
+  }
+  @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+  :root{--cache:#276341;--nano:#16a34a;--mini:#9b9ba6;--full:#38383f}
+  body{background:var(--surface)}
+  header{background:white;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+  .shell,main,.ticker{width:min(1200px,calc(100% - 64px));margin:auto}
+  .shell{display:flex;align-items:center;gap:16px;padding:16px 0}
+  nav{display:flex;margin-left:auto;background:#f4f4f5;gap:4px;padding:4px;border-radius:12px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+  nav button{white-space:nowrap;border:none;background:none;border-radius:8px;padding:8px 16px;gap:8px;color:var(--muted);font-weight:500}
+  nav button:hover,nav button.on{color:var(--text)}
+  nav button.on{background:white;box-shadow:var(--shadow)}
+  nav button:focus-visible{outline-offset:-2px}
+  .ticker-track{background:white;border-bottom:1px solid var(--line)}
+  .ticker{display:flex;align-items:center;justify-content:space-between;overflow-x:auto;padding:16px 0;color:var(--muted);font-size:12px;white-space:nowrap}
+  .ticker>span{display:flex;align-items:center;gap:8px}
+  .ticker>span+span{border-left:1px solid var(--line);padding-left:clamp(12px,2vw,32px);margin-left:16px}
+  .ticker b{color:var(--text);font-weight:500}
+  .ticker .est{margin:0;padding:0 6px}
+  #tk-wh,#tk-cost,.ticker .cost-percent,.receipt-energy .v{color:var(--ink)}
+  section{display:none}
+  section.on{display:block}
+  .grid,.stack,.vs{display:grid;gap:24px;min-width:0}
+  .stack,.vs{margin-top:24px}
+  .g2,.vs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid>*,.vs>*{min-width:0}
+  .row,.card-title{display:flex;gap:16px;flex-wrap:wrap}
+  .card-title{gap:8px}
+  .card-title .icon{width:20px;height:20px}
+  .between{justify-content:space-between}
+  .composer{display:flex;flex-direction:column;gap:24px;align-self:start}
+  .composer .chips{margin-top:8px}
+  .options{display:flex;gap:24px;flex-wrap:wrap}
+  .tg{gap:8px;cursor:pointer}
+  input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--green)}
+  kbd{color:var(--muted);background:var(--surface);padding:2px 6px;border:1px solid var(--line);border-radius:5px}
+  #send{width:100%;position:relative;isolation:isolate;overflow:hidden;border:none;min-height:48px}
+  #send:before,#send:after{content:"";position:absolute;z-index:-1;pointer-events:none}
+  #send:before{inset:0;background:linear-gradient(110deg,transparent 44%,#ffffff9c 50%,transparent 56%) 150% 0 / 300% 100%;animation:shimmer 8s linear infinite}
+  #send:after{inset:1px;background:inherit;border-radius:7px;box-shadow:inset 0 1px 0 #ffffff1f}
+  @keyframes shimmer{to{background-position:-50% 0}}
+  #result,.impact-kpis .card{position:relative;isolation:isolate}
+  #result:before,.impact-kpis .card:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;
+    background:radial-gradient(320px circle at var(--x,-500px) var(--y,-500px),rgba(22,163,74,.06),transparent)}
+  #result:has(.empty){display:flex;flex-direction:column}
+  .empty{margin:auto;text-align:center;padding:32px 0;max-width:38ch;color:var(--muted)}
+  .empty svg{display:block;margin:0 auto 24px;width:min(100%,264px)}
+  .empty strong{display:block;color:var(--text);font-weight:550;margin-bottom:8px}
+  .route{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:8px 0 16px}
+  .model,.dt,.reasons,.warn,.bad{color:var(--muted)}
+  .trace,.reasons{list-style:none;padding:0;margin:0}
+  .trace>li{display:grid;grid-template-columns:20px minmax(120px,auto) 1fr;gap:0 8px;padding:8px 0;align-items:start}
+  .ic{display:flex;align-items:center;min-height:24px}
+  .st{font-weight:500}
+  .reasons{grid-column:3}
+  .metrics{display:grid;grid-template-columns:1.55fr 1fr 1.35fr .8fr;border-block:1px solid var(--line);padding:16px 0;margin:16px 0 8px;gap:12px}
+  .metric+.metric{border-left:1px solid var(--line);padding-left:12px}
+  .metric .label{line-height:22px;white-space:nowrap}
+  .metric .est{line-height:18px}
+  @media(max-width:380px){.metric .label{white-space:normal}}
+  .metric{min-width:0}
+  .metric .v{margin-top:8px}
+  .trace .dt.score{font-family:var(--mono)}
+  @media(min-width:961px){.table-wrap th{white-space:nowrap}}
+  #report td:nth-child(2),#recent td:nth-child(2),#benchout .table-wrap td:nth-child(3),#report td:nth-child(3){font-family:var(--mono)}
+  .scale-values{display:grid;grid-template-columns:2fr repeat(3,1fr);gap:24px;align-items:center;margin-top:16px}
+  .scale-values .v{font-size:20px}
+  .scale-values>div{min-width:0}
+  .headline,.title-area h1{text-wrap:balance}
+  #integrate pre.snip{font-size:12px;line-height:1.75;white-space:pre;overflow-wrap:normal}
+  #integrate .card:has(.snip){display:flex;flex-direction:column}
+  #integrate .snip{flex:1}
+  .receipt-energy .v{font-size:20px;font-weight:600;line-height:1.2;letter-spacing:-.04em}
+  .answer,pre.snip{background:var(--surface);padding:16px;border:1px solid var(--line);border-radius:10px;margin:16px 0 0;overflow:auto;overflow-wrap:anywhere}
+  .answer{max-height:380px}
+  pre{white-space:pre-wrap;overflow-wrap:anywhere}
+  .headline{font-size:20px;font-weight:500;letter-spacing:-.02em;line-height:1.5;margin:8px 0}
+  .headline em,.headline .mono{white-space:nowrap}
+  .headline em{font-style:normal;color:var(--ink);font-weight:600}
+  .kpi .v{font-size:30px;letter-spacing:-.045em;line-height:1.35;font-weight:500;margin-top:8px}
+  .kpi.hero .v{font-size:48px;color:var(--green);line-height:1.15}
+  .impact-kpis{grid-template-columns:1.4fr 1fr 1fr 1fr}
+  .kpi .n{margin-top:8px}
+  .kpi,.v,.model,.dt,.reasons,.mono,.headline{overflow-wrap:anywhere}
+  .chart{position:relative;height:248px;margin-top:16px}
+  .cache-summary{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .bar{height:8px;border-radius:8px;background:#f4f4f5;overflow:hidden;margin-top:16px}
+  .bar>div{width:0;height:100%;background:var(--green);border-radius:inherit}
+  .budget{margin-top:16px}
+  .budget small.muted{margin-left:8px}
+  .budget .row{justify-content:space-between;gap:8px}
+  .budget b{font-weight:550;text-transform:capitalize}
+  .budget .bar{margin:8px 0}
+  .budget.over .bar>div{background:var(--text)}
+  .budget.near .bar>div{background:var(--muted)}
+  .cap{display:inline-block;background:#f4f4f5;color:var(--text);border-radius:16px;font-size:12px;font-weight:550;padding:2px 8px;white-space:nowrap}
+  .judge{text-align:center}
+  #qr{width:fit-content;background:white;margin:16px auto;padding:8px;border:1px solid var(--line);border-radius:8px}
+  #qr:empty{display:none}
+  #phoneHint{margin-top:8px}
+  input[type=range]{width:100%;margin:0;accent-color:var(--green)}
+  table{width:100%;border-collapse:collapse;margin-top:16px}
+  th,td{text-align:left;padding:12px 8px;vertical-align:top;border-bottom:1px solid var(--line)}
+  td:first-child{overflow-wrap:anywhere}
+  tr:last-child td{border:0}
+  tbody tr:hover{background:var(--surface)}
+  .num{text-align:right}
+  td.num{white-space:nowrap}
+  .tierdot{margin-right:6px}
+  .bg-cache{background:var(--cache)}.bg-nano{background:var(--nano)}.bg-mini{background:var(--mini)}.bg-full{background:var(--full)}
+  .table-wrap{overflow:auto}
+  .table-wrap table{min-width:800px}
+  .table-wrap td:first-child{width:32%}
+  .judge-row{background:var(--tint)}
+  .judge-row b{margin-right:8px}
+  #recent td:nth-child(2){min-width:120px}
+  #report .kpi .v{color:var(--waste)}
+  #integrate ul{padding-left:20px;margin-bottom:0}
+  #integrate li+li{margin-top:8px}
+  #method{margin-top:16px}
+  footer{text-align:center;padding:32px 16px}
+  @media(max-width:1199px){
+    .g4,.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .metric:nth-child(3){border:none;padding:0}
+    .trace>li{grid-template-columns:20px 1fr}
+    .dt,.reasons{grid-column:2}
+  }
+  @media(max-width:1080px){
+    .shell{flex-wrap:wrap;gap:12px}
+    nav{margin:0;width:100%}
+    nav button{flex:auto;justify-content:center}
+  }
+  @media(max-width:960px){
+    .g2,.vs{grid-template-columns:minmax(0,1fr)}
+    .grid,.stack,.vs{gap:16px}
+    .scale-values{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .scale-values>div:first-child{grid-column:1/-1}
+    .composer{gap:16px}
+  }
+  @media(max-width:640px){
+    .shell,main,.ticker{width:calc(100% - 32px)}
+    .shell,.ticker{padding:12px 0}
+    nav button{padding:8px 12px}
+    .g4{grid-template-columns:minmax(0,1fr)}
+    .options{gap:12px}
+    .tg{font-size:12px}
+    .scale-values{grid-template-columns:1fr}
+    #integrate pre.snip{white-space:pre-wrap;overflow-wrap:anywhere}
+    #liveURL{font-size:12px}
+    .budget small{display:block}
+    .budget small.muted{margin:4px 0 0}
+    .table-wrap tr.judge-row{padding-inline:8px}
+    .table-wrap table{min-width:0}
+    .table-wrap thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+    .table-wrap tr{display:block;border-top:1px solid var(--line);padding:12px 0}
+    .table-wrap td,.table-wrap td:first-child{display:block;width:100%;border:0;padding:4px 0}
+    .table-wrap td[data-label]{text-align:right;display:flex;align-items:baseline;justify-content:flex-end;gap:6px;white-space:normal;overflow-wrap:anywhere}
+    .table-wrap td[data-label]:before{content:attr(data-label);text-align:left;flex:none;font:500 12px Geist,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-right:auto}
+    .table-wrap .tierdot{display:none}
+    .comparison th,.comparison td{font-size:12px;padding:8px 4px;overflow-wrap:anywhere;white-space:normal}
+    .comparison table{table-layout:fixed}
+    .comparison th{hyphens:auto}
+    .comparison th:first-child{width:32%}
+    .chart{height:224px}
+    #benchout .chart{height:304px}
+  }
 </style>
 </head>
 <body>
 <header>
-  <div>
-    <div class="logo">Prompt<span>Print</span></div>
-    <div class="tag">Intelligence without the unnecessary footprint</div>
-  </div>
+ <div class="shell">
+  <div class="logo"><svg class="brand-icon" viewBox="0 0 32 36" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+    <path d="M3 19v-3a13 13 0 0 1 26 0v4M4 26c3-5 3-8 3-10a9 9 0 0 1 18 0c0 6-1 10-3 15"/>
+    <path d="M8 29c3-6 3-11 3-13a5 5 0 0 1 10 0c0 7-1 11-4 17M12 32c3-6 4-11 4-16M27 27l1-3"/>
+  </svg>Prompt<span>Print</span></div>
   <span id="mode" class="badge">…</span>
   <nav>
-    <button data-tab="play" class="on">Playground</button>
-    <button data-tab="impact">Impact</button>
-    <button data-tab="bench">Benchmark Lab</button>
-    <button data-tab="integrate">Integrate</button>
+    <button data-tab="play" class="on"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM8 9l3 3-3 3m5 0h3"/></svg>Playground</button>
+    <button data-tab="xray"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M3 12h18"/></svg>X-Ray</button>
+    <button data-tab="impact"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg>Impact</button>
+    <button data-tab="bench"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6m-5 0v7L4 20q0 1 1 1h14q1 0 1-1l-6-10V3M8 14h8"/></svg>Benchmark Lab</button>
+    <button data-tab="integrate"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Integrate</button>
   </nav>
+ </div>
 </header>
+<div class="ticker-track">
 <div class="ticker" id="ticker">
   <span>Requests <b id="tk-req">0</b></span>
-  <span>API cost saved <b id="tk-cost">$0.0000</b></span>
   <span>Energy saved <b id="tk-wh">0 Wh</b><span class="est">est.</span></span>
   <span>Water saved <b id="tk-water">0 mL</b><span class="est">est.</span></span>
   <span>CO₂ avoided <b id="tk-co2">0 g</b><span class="est">est.</span></span>
+  <span>API cost saved <b id="tk-cost">$0.0000</b><b class="cost-percent"></b></span>
   <span>Served from cache <b id="tk-cache">0%</b></span>
+</div>
 </div>
 
 <main>
 <!-- ============================ PLAYGROUND ============================ -->
 <section id="play" class="on">
-  <h1>Every prompt gets the model it deserves.</h1>
-  <p class="sub">PromptPrint reads each request, reuses safe answers, routes to the smallest capable model, checks the answer, and escalates only when needed.</p>
+  <div class="title-area">
+    <h1>PromptPrint: the carbon meter for AI.</h1>
+    <p class="sub">Same answers, a fraction of the footprint.</p>
+  </div>
   <div class="grid g2">
-    <div class="card">
-      <h3>Prompt</h3>
-      <textarea id="prompt" placeholder="Ask anything…  (⌘/Ctrl + Enter to send)"></textarea>
-      <div class="chips" id="chips"></div>
-      <div class="row">
-        <button class="btn" id="send">Send through PromptPrint</button>
-        <label class="tg"><input type="checkbox" id="compare"> Compare with always-largest model</label>
-        <label class="tg"><input type="checkbox" id="usecache" checked> Cache</label>
+    <div class="card composer">
+      <div class="row between">
+        <h2 class="card-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM8 9l3 3-3 3m5 0h3"/></svg><label for="prompt">Prompt</label></h2>
+        <kbd>⌘ / Ctrl + Enter</kbd>
+      </div>
+      <textarea id="prompt" placeholder="Ask anything…"></textarea>
+      <div>
+        <h3>Try an example</h3>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="options">
+        <label class="tg"><input type="checkbox" id="compare">Compare with always-largest model</label>
+        <label class="tg"><input type="checkbox" id="usecache" checked>Cache</label>
+      </div>
+      <button class="btn" id="send">Send through PromptPrint <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+    </div>
+    <div class="card" id="result" aria-live="polite">
+      <h2 class="card-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 8v8a3 3 0 1 1-3 3m3-3c0-7 12-1 12-9V3m-3 3 3-3 3 3"/></svg>Route analysis</h2>
+      <div class="empty">
+        <svg aria-hidden="true" viewBox="0 0 264 124" stroke="#d1d5db" fill="white" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M38 62h25c26 0 16-46 47-46h46M63 62c26 0 16 46 47 46h46" fill="none"/>
+          <path d="M156 16c46 0 18 46 68 46-50 0-22 46-68 46" fill="none"/>
+          <path d="M38 62h186" stroke="#16a34a"/>
+          <rect x="4" y="43" width="38" height="38" rx="10"/>
+          <path d="m15 56 6 6-6 6m8 0h8" stroke="#5e5f6e" fill="none"/>
+          <rect x="114" y="1" width="36" height="30" rx="8"/>
+          <rect x="114" y="93" width="36" height="30" rx="8"/>
+          <path d="M124 13h16m-16 6h10m-10 86h16m-16 6h10" stroke="#9b9ba6"/>
+          <rect x="109" y="42" width="46" height="40" rx="10" fill="#f0fdf4" stroke="#16a34a"/>
+          <path d="m132 52 11 6-11 6-11-6zM121 63l11 6 11-6M121 68l11 6 11-6" fill="none" stroke="#15803d"/>
+          <rect x="222" y="43" width="38" height="38" rx="10"/>
+          <path d="m233 62 6 6 10-12" stroke="#15803d" stroke-width="2"/>
+        </svg>
+        <strong>Waiting for a prompt</strong>
+        Send a prompt to see the selected model, quality checks and footprint savings.
       </div>
     </div>
-    <div class="card" id="result"><div class="empty">Try a demo prompt on the left.<br><span style="font-size:13px">Scene order: spelling → system design → paraphrase → different country.</span></div></div>
   </div>
   <div id="vs"></div>
 </section>
 
 <!-- ============================ IMPACT ============================ -->
+<section id="xray">
+  <div class="title-area">
+    <h1>Footprint X-Ray</h1>
+  <p class="sub">Find avoidable energy use in a request log. Local rules analyse each prompt without calling a model.</p>
+  </div>
+  <div class="row">
+    <button class="btn" id="sample"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4M3 12h18"/></svg>X-Ray a sample company log</button>
+    <button class="btn ghost" id="upload"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>Upload CSV</button>
+    <input type="file" id="csv" hidden accept=".csv,text/csv">
+  </div>
+  <p class="muted" style="margin-top:24px">CSV requires <code>prompt</code>. Optional columns are <code>model</code>, <code>input_tokens</code>, <code>output_tokens</code> and <code>org</code>.</p>
+  <div id="xstatus" role="status"></div>
+  <div id="report" class="stack"></div>
+</section>
+
 <section id="impact">
-  <div class="row" style="justify-content:space-between;align-items:flex-end">
-    <div><h1>Impact</h1><p class="sub" style="margin:0">Live from every request through the gateway. Cost is computed from real token usage; environmental figures are scenario estimates.</p></div>
+  <div class="row between title-area">
+    <div><h1>Impact</h1><p class="sub">Energy, water and CO₂ are estimates. Cost is measured from token usage in live mode and simulated in mock mode.</p></div>
     <button class="btn ghost" id="reset">Reset demo data</button>
   </div>
-  <div class="grid g4" style="margin-top:22px">
+  <div class="grid g4 impact-kpis">
+    <div class="card kpi hero"><h3>Energy saved <span class="est">est.</span></h3><div class="v" id="k-wh">—</div><div class="n" id="k-wh-n"></div></div>
+    <div class="card kpi"><h3>Water saved <span class="est">est.</span></h3><div class="v" id="k-water">—</div></div>
+    <div class="card kpi"><h3>CO₂ avoided <span class="est">est.</span></h3><div class="v" id="k-co2">—</div></div>
     <div class="card kpi"><h3>API cost saved</h3><div class="v" id="k-cost">—</div><div class="n" id="k-cost-n"></div></div>
-    <div class="card kpi"><h3>Energy saved <span class="est">est.</span></h3><div class="v" id="k-wh">—</div><div class="n" id="k-wh-n"></div></div>
-    <div class="card kpi"><h3>Served from cache</h3><div class="v" id="k-cache">—</div><div class="n" id="k-cache-n"></div></div>
-    <div class="card kpi"><h3>Water / CO₂ <span class="est">est.</span></h3><div class="v" id="k-water">—</div><div class="n" id="k-co2"></div></div>
   </div>
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card"><h3>Cumulative spend — with vs without PromptPrint</h3><canvas id="cumChart" height="150"></canvas></div>
-    <div class="card"><h3>Where requests went</h3><canvas id="mixChart" height="150"></canvas></div>
-  </div>
-  <div class="card" style="margin-top:16px">
-    <h3>Scale it: what would your company save?</h3>
-    <div class="row" style="gap:24px">
-      <div style="flex:1;min-width:260px">
-        <input type="range" id="scale" min="4" max="8" step="0.1" value="6">
-        <div class="muted" style="font-size:13px"><b class="mono" id="scale-n" style="color:var(--text)">1,000,000</b> requests / month · using <span id="scale-src">live</span> per-request savings</div>
-      </div>
-      <div class="kpi"><h3>Cost saved / mo</h3><div class="v" id="p-cost">—</div></div>
-      <div class="kpi"><h3>Energy saved / mo <span class="est">est.</span></h3><div class="v" id="p-kwh">—</div></div>
-      <div class="kpi"><h3>Water saved / mo <span class="est">est.</span></h3><div class="v" id="p-water">—</div></div>
+  <div class="grid g2" id="controls" style="margin-top:24px">
+    <div class="card">
+      <h2>Team carbon budgets <span class="est">est. CO₂</span></h2>
+      <div id="budgets"></div>
+    </div>
+    <div class="card judge">
+      <h2>Judges: try it live</h2>
+      <div id="qr"></div>
+      <a class="mono" id="liveURL"></a>
+      <div id="phoneHint" class="muted"></div>
     </div>
   </div>
-  <div class="card" style="margin-top:16px">
-    <h3>Recent requests</h3>
+  <div class="card table-wrap" style="margin-top:24px;max-height:384px">
+    <h2>Recent requests</h2>
     <table><thead><tr><th>Prompt</th><th>Route</th><th>Why</th><th class="num">Cost</th><th class="num">Largest-model cost</th><th class="num">Latency</th></tr></thead><tbody id="recent"></tbody></table>
+  </div>
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card"><h2>Cumulative spend</h2><div class="chart"><canvas id="cumChart"></canvas></div></div>
+    <div class="card"><h2>Where requests went</h2><div class="chart"><canvas id="mixChart"></canvas></div><div class="cache-summary"><span class="label">Served from cache</span><b class="mono" id="k-cache">—</b><span class="n" id="k-cache-n"></span></div></div>
+  </div>
+  <div class="card" style="margin-top:24px">
+    <h2>Scale it: what would your company save?</h2>
+    <div class="scale-values">
+      <div>
+        <input type="range" aria-label="Monthly requests" id="scale" min="4" max="8" step="0.1" value="6">
+        <div class="muted" style="font-size:12px"><b class="mono" id="scale-n" style="color:var(--text)">1,000,000</b> requests / month · using <span id="scale-src">live</span> per-request savings</div>
+      </div>
+      <div class="kpi"><h3>Energy saved / mo <span class="est">est.</span></h3><div class="v" id="p-kwh">—</div></div>
+      <div class="kpi"><h3>Water saved / mo <span class="est">est.</span></h3><div class="v" id="p-water">—</div></div>
+      <div class="kpi"><h3>Cost saved / mo</h3><div class="v" id="p-cost">—</div></div>
+    </div>
   </div>
 </section>
 
 <!-- ============================ BENCHMARK ============================ -->
 <section id="bench">
-  <h1>Benchmark Lab</h1>
+  <div class="title-area">
+    <h1>Benchmark Lab</h1>
   <p class="sub">Same prompts, two systems. <b>Conventional</b>: every prompt to the largest model, no cache. <b>PromptPrint</b>: full pipeline, with all routing, embedding and escalation overhead counted. Quality: exact checks, unit tests for code, and a judge model for open-ended answers.</p>
+  </div>
   <div class="card">
-    <div class="row"><button class="btn" id="runbench">Run benchmark (43 prompts)</button><span id="benchstate" class="muted"></span></div>
+    <div class="row"><button class="btn" id="runbench"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16l13-8z"/></svg>Run benchmark (43 prompts)</button><span id="benchstate" class="muted"></span></div>
     <div class="bar"><div id="benchbar"></div></div>
   </div>
   <div id="benchout"></div>
@@ -180,16 +386,18 @@
 
 <!-- ============================ INTEGRATE ============================ -->
 <section id="integrate">
-  <h1>One line to adopt.</h1>
+  <div class="title-area">
+    <h1>Integrate PromptPrint</h1>
   <p class="sub">PromptPrint speaks the OpenAI Chat Completions API. Point your existing client at it — no other code changes.</p>
-  <div class="grid g2">
-    <div class="card"><h3>Python (OpenAI SDK)</h3><pre class="snip mono" id="snip-py"></pre></div>
-    <div class="card"><h3>curl</h3><pre class="snip mono" id="snip-curl"></pre></div>
   </div>
-  <div class="grid g2" style="margin-top:16px">
+  <div class="grid g2">
+    <div class="card"><h2>Python (OpenAI SDK)</h2><pre class="snip mono" id="snip-py"></pre></div>
+    <div class="card"><h2>curl</h2><pre class="snip mono" id="snip-curl"></pre></div>
+  </div>
+  <div class="grid g2" style="margin-top:24px">
     <div class="card">
-      <h3>Responsible caching</h3>
-      <ul class="muted" style="line-height:1.8;margin:0;padding-left:18px">
+      <h2>Responsible caching</h2>
+      <ul class="muted" >
         <li>Only short, single-turn, context-free prompts are cached</li>
         <li>Never caches time-sensitive, personal, or PII-containing prompts</li>
         <li>Semantic hits must share entities and numbers (“France” ≠ “Germany”)</li>
@@ -197,12 +405,13 @@
       </ul>
     </div>
     <div class="card">
-      <h3>Methodology &amp; honesty</h3>
-      <div class="muted" style="line-height:1.7;font-size:14px" id="method"></div>
+      <h2>Methodology &amp; honesty</h2>
+      <div class="muted" id="method"></div>
     </div>
   </div>
 </section>
 </main>
+<footer class="muted">SDG 12 · Responsible Consumption &nbsp; / &nbsp; SDG 13 · Climate Action</footer>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -212,6 +421,59 @@ const fmtL = l => l >= 1000 ? (l/1000).toFixed(1)+' m³' : l >= 1 ? l.toFixed(1)
 const esc = s => (s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const label = t => ({cache:'CACHE', nano:'NANO', mini:'MINI', full:'FULL'}[t] || t);
 let CFG = null;
+
+// Animate numeric displays only when their underlying value changes.
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const counters = new WeakMap();
+function countTo(node, value, format){
+  const previous = counters.get(node);
+  if (previous?.value === value && previous.text === format(value)) return;
+  if (previous) cancelAnimationFrame(previous.frame);
+  const start = previous?.current ?? 0;
+  const counter = {value, current:start, text:format(value)};
+  counters.set(node,counter);
+  const began = performance.now();
+  function draw(now){
+    const t = motion.matches ? 1 : Math.min(1, Math.max(0, now-began)/600);
+    counter.current = t===1 ? value : start+(value-start)*(1-(1-t)**3);
+    node.textContent = format(counter.current);
+    if (t<1) counter.frame = requestAnimationFrame(draw);
+  }
+  draw(began);
+}
+
+document.querySelectorAll('#result, .impact-kpis .card').forEach(card=>{
+  card.addEventListener('mousemove', event=>{
+    const box = card.getBoundingClientRect();
+    card.style.setProperty('--x', (event.clientX-box.left)+'px');
+    card.style.setProperty('--y', (event.clientY-box.top)+'px');
+  });
+  card.addEventListener('mouseleave', ()=>card.style.removeProperty('--x'));
+});
+
+function mobileLabels(table){
+  const labels = Array.from(table.tHead.rows[0].cells, cell=>cell.textContent);
+  for (const row of table.tBodies[0].rows){
+    for (const cell of Array.from(row.cells).slice(1)){
+      cell.dataset.label = labels[cell.cellIndex];
+    }
+  }
+}
+
+if (window.Chart){
+  Chart.defaults.animation = false;
+  Chart.defaults.maintainAspectRatio = false;
+  Chart.defaults.color = '#5e5f6e';
+  Chart.defaults.borderColor = '#e5e7eb';
+  Chart.defaults.font.family = 'Geist, sans-serif';
+  Chart.defaults.font.size = 12;
+  Object.assign(Chart.defaults.plugins.legend.labels, {usePointStyle:true,boxWidth:8,boxHeight:8,padding:16});
+  Object.assign(Chart.defaults.scale.ticks, {font:{family:'Geist Mono, monospace',size:12},padding:8});
+  Chart.defaults.scale.border.display = false;
+  Chart.defaults.scale.grid.drawTicks = false;
+  Chart.defaults.scale.ticks.maxRotation = 0;
+  Chart.defaults.elements.bar.borderRadius = 4;
+}
 
 function md(text){
   const parts = (text||'').split(/```(\w*)\n?([\s\S]*?)```/g);
@@ -243,7 +505,9 @@ const DEMOS = [
   ['Write a Python function is_palindrome(s) that ignores case and punctuation.', 'code'],
   ['Extract name, email and company as JSON: "Hi, I\'m Maria Lopez from Acme Corp, maria@acme.com"', 'extraction'],
 ];
-$('#chips').innerHTML = DEMOS.map((d,i) => `<button class="chip" data-i="${i}">${esc(d[0].length>46?d[0].slice(0,44)+'…':d[0])} <small>· ${d[1]}</small></button>`).join('');
+const chipLabels = ['Fix spelling','System design','France','France paraphrase','Germany trap'];
+$('#chips').innerHTML = DEMOS.slice(0,5).map(([prompt],i) =>
+  `<button class="chip" data-i="${i}" title="${esc(prompt)}">${chipLabels[i]}</button>`).join('');
 document.querySelectorAll('.chip').forEach(c => c.onclick = () => { $('#prompt').value = DEMOS[c.dataset.i][0]; send(); });
 $('#prompt').addEventListener('keydown', e => { if ((e.metaKey||e.ctrlKey) && e.key==='Enter') send(); });
 $('#send').onclick = send;
@@ -252,7 +516,7 @@ async function send(){
   const prompt = $('#prompt').value.trim(); if (!prompt) return;
   const compare = $('#compare').checked;
   $('#send').disabled = true;
-  $('#result').innerHTML = `<div class="muted"><span class="spinner"></span> &nbsp;Routing…</div>`;
+  $('#result').innerHTML = `<div class="muted">Routing…</div>`;
   $('#vs').innerHTML = '';
   try{
     const r = await fetch('/api/ask', {method:'POST', headers:{'Content-Type':'application/json'},
@@ -269,91 +533,242 @@ async function send(){
 function renderResult(p){
   const route = p.source.startsWith('cache') ? 'cache' : p.tier;
   const sub = p.source==='cache_exact' ? 'exact match · 0 generations' : p.source==='cache_semantic' ? `semantic match · similarity ${p.similarity.toFixed(2)} · 0 generations` : esc(p.model) + (p.escalated ? ' · <span class="warn">escalated</span>' : '');
-  const trace = p.trace.map(t => `<li><span class="ic ${t.ok?'ok':'bad'}">${t.ok?'✓':'✗'}</span><span class="st">${esc(t.step)}</span><span class="dt">${esc(t.detail)}</span></li>` +
-    (t.reasons ? `<ul class="reasons">${t.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>` : '')).join('');
+  const savedWh = Math.max(0, p.baseline_energy_wh - p.energy_wh);
+  const trace = p.trace.map(t => `<li>
+    <span class="ic ${t.ok?'ok':'muted'}">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${t.ok?'Passed':'Skipped or failed'}">
+        <path d="${t.ok?'M5 12l4 4L19 6':'M6 6l12 12M18 6 6 18'}"/>
+      </svg>
+    </span>
+    <span class="st">${esc(t.step)}</span><span class="dt ${t.step.startsWith('Generate')?'model':t.step==='Route'?'score':''}">${esc(t.detail)}</span>
+    ${t.reasons ? '<ul class="reasons">'+t.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>' : ''}
+  </li>`).join('');
   $('#result').innerHTML = `
     <h3>Selected route</h3>
     <div class="route"><span class="pill t-${route}">${label(route)}</span><span class="model mono">${sub}</span></div>
     <ul class="trace">${trace}</ul>
     <div class="metrics">
-      <div class="metric"><div class="k">Cost</div><div class="v">${fmt$(p.total_cost)}</div></div>
-      <div class="metric"><div class="k">Largest model</div><div class="v muted">${fmt$(p.baseline_cost)}</div></div>
-      <div class="metric"><div class="k">Saved</div><div class="v ok">${Math.max(0,p.saved_pct).toFixed(0)}%</div></div>
-      <div class="metric"><div class="k">Latency</div><div class="v">${(p.latency_ms/1000).toFixed(2)}s</div></div>
+      <div class="metric receipt-energy"><div class="label">Energy saved <span class="est">est.</span></div><div class="v">${savedWh.toFixed(5)} Wh</div></div>
+      <div class="metric"><div class="label">Cost</div><div class="v">${fmt$(p.total_cost)}</div></div>
+      <div class="metric"><div class="label">Largest model</div><div class="v muted"><s>${fmt$(p.baseline_cost)}</s></div></div>
+      <div class="metric"><div class="label">Latency</div><div class="v">${(p.latency_ms/1000).toFixed(2)}s</div></div>
     </div>
-    <div class="muted" style="font-size:12px;margin-top:8px">Est. water saved ${p.water_saved_ml.toFixed(3)} mL · CO₂ avoided ${p.carbon_saved_g.toFixed(4)} g · ${p.prompt_tokens}+${p.completion_tokens} tokens</div>
+    <div class="n">Est. energy used <span class="mono">${p.energy_wh.toFixed(5)} Wh</span> · water saved <span class="mono">${p.water_saved_ml.toFixed(3)} mL</span> · CO₂ avoided <span class="mono">${p.carbon_saved_g.toFixed(4)} g</span></div>
+    <div class="n">Cost saved <span class="mono">${Math.max(0,p.saved_pct).toFixed(0)}%</span> · <span class="mono">${p.prompt_tokens}+${p.completion_tokens}</span> tokens</div>
     <div class="answer">${md(p.answer)}</div>`;
 }
 
 function renderVs(p, b){
   const route = p.source.startsWith('cache') ? 'cache' : p.tier;
   const ratio = b.cost && p.total_cost ? (b.cost / p.total_cost) : null;
-  $('#vs').innerHTML = `<div class="card" style="margin-top:16px">
+  $('#vs').innerHTML = `<div class="card" style="margin-top:24px">
     <h3>Side by side — same prompt</h3>
-    <div class="headline">PromptPrint: <em>${fmt$(p.total_cost)}</em> in ${(p.latency_ms/1000).toFixed(1)}s &nbsp;·&nbsp; Always-largest: ${fmt$(b.cost)} in ${(b.latency_ms/1000).toFixed(1)}s ${p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
+    <div class="headline">Estimated energy: <em>${p.energy_wh.toFixed(5)} Wh</em> vs <span class="mono">${b.energy_wh.toFixed(5)} Wh</span></div>
+    <div class="muted">PromptPrint: <span class="mono">${fmt$(p.total_cost)}</span> in <span class="mono">${(p.latency_ms/1000).toFixed(1)}s</span> &nbsp;·&nbsp; Always-largest: <span class="mono">${fmt$(b.cost)}</span> in <span class="mono">${(b.latency_ms/1000).toFixed(1)}s</span> ${p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
     <div class="vs">
       <div><div class="muted mono" style="font-size:12px">PromptPrint → <span class="t-${route}">${label(route)}</span> ${esc(p.model)}</div><div class="answer">${md(p.answer)}</div></div>
       <div><div class="muted mono" style="font-size:12px">Conventional → ${esc(b.model)}</div><div class="answer">${md(b.text)}</div></div>
     </div></div>`;
 }
 
+// ---------- footprint X-Ray
+function parseCSV(text){
+  const records = [];
+  let row = [], field = '', quoted = false;
+  for (let i=0; i<text.length; i++){
+    const c = text[i];
+    if (c === '"'){
+      if (quoted && text[i+1] === '"'){ field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (!quoted && c === ','){
+      row.push(field); field = '';
+    } else if (!quoted && (c === '\r' || c === '\n')){
+      if (field.trim() || row.length) records.push([...row, field]);
+      row = []; field = '';
+    } else field += c;
+  }
+  if (quoted) throw Error('Unclosed quotation mark in CSV.');
+  if (field.trim() || row.length) records.push([...row, field]);
+  const headers = (records.shift() || []).map(h=>h.trim().toLowerCase());
+  if (!headers.includes('prompt')) throw Error('Include a prompt column in the header row.');
+  if (!records.length) throw Error('Include at least one request after the header.');
+  return records.map((fields,i)=>{
+    const item = {};
+    if (fields.length !== headers.length) throw Error('Check the column count in record '+(i+2)+'.');
+    for (const key of ['prompt','model','input_tokens','output_tokens','org']){
+      const value = fields[headers.indexOf(key)]?.trim();
+      if (!value) continue;
+      if (key.endsWith('_tokens') && (!/^\d+$/.test(value) || !Number.isSafeInteger(+value)))
+        throw Error('Invalid token count in record '+(i+2)+'.');
+      item[key] = key.endsWith('_tokens') ? Number(value) : value;
+    }
+    if (!item.prompt) throw Error('Missing prompt in record '+(i+2)+'.');
+    return item;
+  });
+}
+
+let reportCharts = [];
+async function runXray(file){
+  $('#sample').disabled = $('#upload').disabled = true;
+  $('#xstatus').textContent = 'Analysing requests…';
+  reportCharts.forEach(chart=>chart.destroy());
+  $('#report').replaceChildren();
+  try {
+    const response = file ? await fetch('/api/xray', {method:'POST', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({rows:parseCSV(await file.text())})}) : await fetch('/api/xray/sample');
+    if (!response.ok) throw Error('Could not analyse the log. Check the columns and token counts.');
+    const d = await response.json();
+    $('#xstatus').textContent = d.rows_total>d.rows_sampled ? 'Sample of 2,000 requests. Totals scaled to the full log.' : '';
+    const w = d.wasted;
+    const stat = (name,value,note)=>`<div class="card kpi"><h3>${name}</h3><div class="v">${value}</div><div class="n">${note}</div></div>`;
+    $('#report').innerHTML = `
+      <div class="headline"><span class="mono">${d.rows_total.toLocaleString()}</span> requests analysed. <em>${d.pct_overkill}%</em> could use a smaller model or cache. A safe cache could answer <em>${d.pct_cache_servable}%</em> of requests. <span class="mono">${d.pct_needed_full}%</span> needed the largest model.</div>
+      <div class="grid g4">
+        ${stat('Energy wasted',fmtWh(w.energy_wh),'Estimated · '+d.pct_energy_wasted.toFixed(1)+'% of use')}
+        ${stat('Water wasted',fmtL(w.water_l),'Estimated cooling water')}
+        ${stat('Excess CO₂',w.carbon_g.toFixed(3)+' g','Estimated emissions')}
+        ${stat('Excess cost',fmt$(w.cost),'Token pricing · projected savings')}
+      </div>
+      <div class="grid g2">
+        <div class="card"><h2>What prompts needed</h2><div class="chart"><canvas id="xmix"></canvas></div></div>
+        <div class="card"><h2>Estimated energy · Wh</h2><div class="chart"><canvas id="xenergy"></canvas></div></div>
+      </div>
+      <div class="card table-wrap"><h2>Top offenders by estimated energy waste</h2>
+        <table><thead><tr><th>Prompt</th><th>Sent to</th><th>Better route</th><th>Why</th><th class="num">Wh wasted</th></tr></thead>
+        <tbody>${d.top_offenders.map(r=>`<tr><td>${esc(r.prompt)}</td><td>${label(r.sent_to)}</td><td class="t-${r.better_route}">${label(r.better_route)}</td><td class="muted">${esc(r.reasons.join(' · '))}</td><td class="num">${r.wasted_wh.toFixed(4)}</td></tr>`).join('') || '<tr><td colspan="5">All requests already used the smallest suggested route.</td></tr>'}</tbody></table>
+      </div>`;
+    mobileLabels($('#report table'));
+    $('#report').querySelectorAll('.kpi .v').forEach((node,i)=>{
+      const values = [w.energy_wh,w.water_l,w.carbon_g,w.cost];
+      const formats = [fmtWh,fmtL,v=>v.toFixed(3)+' g',fmt$];
+      countTo(node,values[i],formats[i]);
+    });
+    const routes = Object.keys(d.mix);
+    const col = key=>getComputedStyle(document.documentElement).getPropertyValue('--'+key).trim();
+    if (!window.Chart){
+      $('#xmix').parentElement.textContent = routes.map(t=>label(t)+' '+d.mix[t]).join(' · ');
+      $('#xenergy').parentElement.textContent = fmtWh(d.actual.energy_wh)+' as logged → '+fmtWh(d.optimal.energy_wh)+' through PromptPrint';
+      return;
+    }
+    Chart.defaults.color = col('muted');
+    Chart.defaults.borderColor = col('line');
+    reportCharts = [
+      new Chart($('#xmix'),{type:'doughnut',data:{labels:routes.map(label),datasets:[
+        {data:Object.values(d.mix),backgroundColor:routes.map(col),borderColor:col('panel')}]},
+        options:{maintainAspectRatio:false,cutout:'66%',plugins:{legend:{position:'right'}}}}),
+      new Chart($('#xenergy'),{type:'bar',data:{labels:['As logged','Through PromptPrint'],datasets:[
+        {label:'Wh',data:[d.actual.energy_wh,d.optimal.energy_wh],backgroundColor:[col('full'),col('green')],borderRadius:5,maxBarThickness:90}]},
+        options:{maintainAspectRatio:false,plugins:{legend:{display:false}}}})
+    ];
+  } catch(e){ $('#xstatus').textContent = e.message; }
+  finally { $('#sample').disabled = $('#upload').disabled = false; }
+}
+$('#sample').onclick = ()=>runXray();
+$('#upload').onclick = ()=>$('#csv').click();
+$('#csv').onchange = e=>{
+  const file = e.target.files[0];
+  if (file) runXray(file);
+  e.target.value = '';
+};
+
+window.addEventListener('DOMContentLoaded', ()=>{
+  let origin = location.origin;
+  const host = new URLSearchParams(location.search).get('public');
+  if (host){
+    try {
+      const url = new URL(host);
+      if (['http:', 'https:'].includes(url.protocol)) origin = url.origin;
+    } catch { /* Use this dashboard's address. */ }
+  }
+  const link = origin + '/live';
+  $('#liveURL').href = $('#liveURL').textContent = link;
+  if (['localhost','127.0.0.1','[::1]'].includes(new URL(link).hostname))
+    $('#phoneHint').textContent = 'For phones, set ?public= to your tunnel URL.';
+  if (window.QRCode) new QRCode($('#qr'), {text:link, width:156, height:156, correctLevel:QRCode.CorrectLevel.M});
+});
+
 // ---------- stats / impact
 let cumChart, mixChart, LAST_STATS = null, BENCH = null;
 async function refreshTicker(){
   const d = await (await fetch('/api/stats')).json(); LAST_STATS = d;
   const s = d.summary;
-  $('#tk-req').textContent = s.requests;
-  $('#tk-cost').textContent = fmt$(Math.max(0,s.cost_saved)) + ` (${s.cost_saved_pct.toFixed(0)}%)`;
-  $('#tk-wh').textContent = fmtWh(s.energy_saved_wh);
-  $('#tk-water').textContent = fmtL(s.water_saved_l);
-  $('#tk-co2').textContent = s.carbon_saved_g.toFixed(2) + ' g';
-  $('#tk-cache').textContent = s.cache_hit_pct.toFixed(0) + '%';
+  countTo($('#tk-req'),s.requests,v=>Math.round(v).toLocaleString());
+  countTo($('#tk-cost'),Math.max(0,s.cost_saved),fmt$);
+  countTo($('.cost-percent'),s.cost_saved_pct,v=>`(${v.toFixed(0)}%)`);
+  countTo($('#tk-wh'),s.energy_saved_wh,fmtWh);
+  countTo($('#tk-water'),s.water_saved_l,fmtL);
+  countTo($('#tk-co2'),s.carbon_saved_g,v=>v.toFixed(2)+' g');
+  countTo($('#tk-cache'),s.cache_hit_pct,v=>v.toFixed(0)+'%');
   return d;
 }
+let renderedRequest;
+setInterval(()=>{ if ($('#impact').classList.contains('on')) loadStats(); }, 1200);
 async function loadStats(){
-  const d = await refreshTicker(); const s = d.summary;
-  $('#k-cost').textContent = fmt$(Math.max(0,s.cost_saved));
-  $('#k-cost-n').textContent = `${s.cost_saved_pct.toFixed(1)}% less than always-largest · ${s.requests} requests`;
-  $('#k-wh').textContent = fmtWh(s.energy_saved_wh);
-  $('#k-wh-n').textContent = `${s.energy_saved_pct.toFixed(0)}% less (scenario estimate)`;
-  $('#k-cache').textContent = s.cache_hit_pct.toFixed(0) + '%';
+  const d = await refreshTicker();
+  const s = d.summary;
+  const latest = d.recent[0]?.id ?? 0;
+  if (latest === renderedRequest) { updateScale(); return; }
+  renderedRequest = latest;
+  $('#budgets').innerHTML = d.orgs.filter(o=>o.budget_g!==null).map(o=>{
+    const ratio = o.spent_co2_g/o.budget_g;
+    const level = ratio>=1 ? 'over' : ratio>=d.budget_warn_at ? 'near' : 'within';
+    const state = ratio>=1 ? 'over budget: capped to smaller models' : ratio>=d.budget_warn_at ? 'near budget' : 'within budget';
+    return `<div class="budget ${level}"><div class="row"><b>${esc(o.org)}</b>
+      <small class="mono">${o.spent_co2_g.toFixed(4)} / ${o.budget_g.toFixed(2)} g</small></div>
+      <div class="bar"><div style="width:${Math.min(100,ratio*100)}%"></div></div>
+      <small>${state}</small>
+      <small class="muted"><span class="mono">${o.requests}</span> requests · <span class="mono">${o.capped_count}</span> capped</small></div>`;
+  }).join('');
+  countTo($('#k-cost'),Math.max(0,s.cost_saved),fmt$);
+  $('#k-cost-n').innerHTML = `<span class="mono">${s.cost_saved_pct.toFixed(1)}%</span> less than always-largest`;
+  countTo($('#k-wh'),s.energy_saved_wh,fmtWh);
+  $('#k-wh-n').innerHTML = `<span class="mono">${s.energy_saved_pct.toFixed(0)}%</span> less energy across <span class="mono">${s.requests}</span> requests`;
+  countTo($('#k-cache'),s.cache_hit_pct,v=>v.toFixed(0)+'%');
   $('#k-cache-n').textContent = `${s.cache_hits} generations avoided · ${s.escalations} escalations`;
-  $('#k-water').textContent = fmtL(s.water_saved_l);
-  $('#k-co2').textContent = `${s.carbon_saved_g.toFixed(2)} g CO₂e avoided`;
+  countTo($('#k-water'),s.water_saved_l,fmtL);
+  countTo($('#k-co2'),s.carbon_saved_g,v=>v.toFixed(3)+' g');
   const C = getComputedStyle(document.documentElement);
   const col = n => C.getPropertyValue('--'+n).trim();
   if (window.Chart) {
-  Chart.defaults.color = col('muted'); Chart.defaults.borderColor = col('line'); Chart.defaults.font.family = 'Space Grotesk';
+  Chart.defaults.color = col('muted'); Chart.defaults.borderColor = col('line');
   const labels = d.cumulative.map(x => x.i);
   cumChart?.destroy();
   cumChart = new Chart($('#cumChart'), {type:'line', data:{labels, datasets:[
     {label:'Without PromptPrint', data:d.cumulative.map(x=>x.baseline), borderColor:col('full'), backgroundColor:'transparent', pointRadius:0, tension:.25},
-    {label:'With PromptPrint', data:d.cumulative.map(x=>x.promptprint), borderColor:col('lime'), backgroundColor:'rgba(185,244,92,.08)', fill:true, pointRadius:0, tension:.25}]},
-    options:{plugins:{legend:{position:'bottom'}}, scales:{x:{title:{display:true,text:'requests'}}, y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
+    {label:'With PromptPrint', data:d.cumulative.map(x=>x.promptprint), borderColor:col('green'), backgroundColor:'rgba(22,163,74,.06)', fill:true, pointRadius:0, tension:.25}]},
+    options:{animation:false,plugins:{legend:{position:'bottom'}}, scales:{x:{title:{display:true,text:'requests'}}, y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
   mixChart?.destroy();
   const m = s.mix;
   mixChart = new Chart($('#mixChart'), {type:'doughnut', data:{labels:['Cache','Nano','Mini','Full'], datasets:[{data:[m.cache,m.nano,m.mini,m.full], backgroundColor:[col('cache'),col('nano'),col('mini'),col('full')], borderColor:col('panel'), borderWidth:3}]},
-    options:{cutout:'62%', plugins:{legend:{position:'right'}}}});
+    options:{animation:false,aspectRatio:2,cutout:'62%', plugins:{legend:{position:'right'}}}});
   }
   $('#recent').innerHTML = d.recent.map(r => {
     const t = r.source.startsWith('cache') ? 'cache' : r.tier;
-    return `<tr><td>${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
+    const judge = r.org.startsWith('live:');
+    let name = r.org.slice(5);
+    try { name = decodeURIComponent(name); } catch {}
+    return `<tr class="${judge?'judge-row':''}"><td>${judge?'<b>'+esc(name)+'</b>':'<small class="muted">'+esc(r.org)+' · </small>'}${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.budget_capped?' <span class="cap">budget cap</span>':''}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
   }).join('') || '<tr><td colspan="6" class="muted">No requests yet.</td></tr>';
+  mobileLabels($('#recent').closest('table'));
   updateScale();
 }
 function perRequest(){
-  if (BENCH){ const s = BENCH.summary; return {src:'measured benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
+  if (BENCH){ const s = BENCH.summary; return {src:BENCH.mock?'mock benchmark':'measured benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
   if (LAST_STATS && LAST_STATS.summary.requests){ const s = LAST_STATS.summary; return {src:'live', cost:s.cost_saved/s.requests, wh:s.energy_saved_wh/s.requests}; }
   return null;
 }
 function updateScale(){
   const n = Math.round(Math.pow(10, +$('#scale').value));
   $('#scale-n').textContent = n.toLocaleString();
-  const p = perRequest(); if (!p){ return; }
+  const p = perRequest();
+  if (!p){
+    for (const id of ['#p-cost','#p-kwh','#p-water']) countTo($(id),0,()=> '—');
+    return;
+  }
   $('#scale-src').textContent = p.src;
-  $('#p-cost').textContent = fmt$(Math.max(0,p.cost*n));
-  $('#p-kwh').textContent = fmtWh(Math.max(0,p.wh*n));
-  $('#p-water').textContent = fmtL(Math.max(0,p.wh*n/1000*(CFG?CFG.assumptions.water_l_per_kwh:1.1)));
+  countTo($('#p-cost'),Math.max(0,p.cost*n),fmt$);
+  countTo($('#p-kwh'),Math.max(0,p.wh*n),fmtWh);
+  countTo($('#p-water'),Math.max(0,p.wh*n/1000*(CFG?CFG.assumptions.water_l_per_kwh:1.1)),fmtL);
 }
 $('#scale').oninput = updateScale;
 $('#reset').onclick = async () => { if (!confirm('Clear the request log and cache?')) return; await fetch('/api/reset',{method:'POST'}); loadStats(); };
@@ -370,7 +785,7 @@ async function pollBench(once){
   const st = d.state;
   if (st.running){
     $('#runbench').disabled = true;
-    $('#benchstate').innerHTML = `<span class="spinner"></span> ${st.done}/${st.total} prompts…`;
+    $('#benchstate').innerHTML = `${st.done}/${st.total} prompts…`;
     $('#benchbar').style.width = (st.total ? st.done/st.total*100 : 0) + '%';
     clearTimeout(benchTimer); benchTimer = setTimeout(pollBench, 1200);
     return;
@@ -383,54 +798,61 @@ async function pollBench(once){
 }
 function renderBench(b){
   const s = b.summary;
-  const hl = `Across <em>${s.n}</em> benchmark requests, PromptPrint cut inference cost by <em>${s.cost_reduction_pct.toFixed(0)}%</em> and avoided <em>${s.generations_avoided}</em> model generations while keeping <em>${s.quality_retained_pct.toFixed(0)}%</em> of baseline answer quality.`;
+  const hl = `Across <em>${s.n}</em> benchmark requests, PromptPrint cut estimated energy use by <em>${s.energy_reduction_pct.toFixed(0)}%</em> and inference cost by <em>${s.cost_reduction_pct.toFixed(0)}%</em>, avoided <em>${s.generations_avoided}</em> model generations, and kept <em>${s.quality_retained_pct.toFixed(0)}%</em> of baseline answer quality.`;
   const row = (k, a, p, better) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num ${better?'ok':''}">${p}</td></tr>`;
+  if (window.Chart && $('#catChart')) Chart.getChart($('#catChart'))?.destroy();
   const cats = Object.entries(s.by_category);
   $('#benchout').innerHTML = `
-  <div class="card" style="margin-top:16px">
+  <div class="card" style="margin-top:24px">
     ${b.mock?'<div class="warn" style="margin-bottom:8px">Mock mode: add an API key for real measurements.</div>':''}
     <div class="headline">${hl}</div>
-    <div class="muted" style="font-size:13px">Models: ${esc(Object.values(b.models).join(' / '))} · judge cost (not counted): ${fmt$(s.judge_cost)} · ${s.escalations} escalations</div>
+    <div class="muted" style="font-size:12px">Models: <span class="mono">${esc(Object.values(b.models).join(' / '))}</span> · judge cost (not counted): ${fmt$(s.judge_cost)} · ${s.escalations} escalations</div>
   </div>
-  <div class="grid g2" style="margin-top:16px">
-    <div class="card"><h3>Conventional vs PromptPrint</h3><table>
+  <div class="grid g2" style="margin-top:24px">
+    <div class="card comparison"><h2>Conventional vs PromptPrint</h2><table>
       <thead><tr><th>Metric</th><th class="num">Always-largest</th><th class="num">PromptPrint</th></tr></thead><tbody>
-      ${row('API cost (measured)', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
+      ${row('API cost ('+(b.mock?'simulated':'measured')+')', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
       ${row('Model generations', s.generations_baseline, s.generations_promptprint, true)}
       ${row('Median latency', (s.median_latency_baseline_ms/1000).toFixed(2)+'s', (s.median_latency_promptprint_ms/1000).toFixed(2)+'s', s.median_latency_promptprint_ms < s.median_latency_baseline_ms)}
       ${row('Answer quality', s.quality_baseline_pct.toFixed(1)+'%', s.quality_promptprint_pct.toFixed(1)+'%', s.quality_promptprint_pct >= s.quality_baseline_pct)}
       ${row('Energy <span class="est">est.</span>', '100%', (100-s.energy_reduction_pct).toFixed(0)+'%', true)}
       </tbody></table></div>
-    <div class="card"><h3>Cost by task type</h3><canvas id="catChart" height="190"></canvas></div>
+    <div class="card"><h2>Cost by task type</h2><div class="chart"><canvas id="catChart"></canvas></div></div>
   </div>
-  <div class="card" style="margin-top:16px"><h3>Every prompt</h3><table>
+  <div class="card table-wrap" style="margin-top:24px"><h2>Every prompt</h2><table>
     <thead><tr><th>Prompt</th><th>Type</th><th>Route</th><th class="num">Cost (largest)</th><th class="num">Cost (PP)</th><th class="num">Quality (largest / PP)</th></tr></thead><tbody>
     ${b.results.map(r => `<tr><td>${esc(r.prompt.slice(0,64))}${r.prompt.length>64?'…':''}</td><td class="muted">${r.category}</td><td><span class="tierdot bg-${r.route}"></span>${label(r.route)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="num muted">${fmt$(r.base_cost)}</td><td class="num">${fmt$(r.pp_cost)}</td><td class="num">${r.base_score.toFixed(1)} / <span class="${r.pp_score>=r.base_score?'ok':'bad'}">${r.pp_score.toFixed(1)}</span></td></tr>`).join('')}
     </tbody></table></div>`;
+  mobileLabels($('#benchout .table-wrap table'));
   const C = getComputedStyle(document.documentElement); const col = n => C.getPropertyValue('--'+n).trim();
   if (window.Chart) new Chart($('#catChart'), {type:'bar', data:{labels:cats.map(c=>c[0]), datasets:[
     {label:'Always-largest', data:cats.map(c=>c[1].base_cost), backgroundColor:col('full')},
-    {label:'PromptPrint', data:cats.map(c=>c[1].pp_cost), backgroundColor:col('lime')}]},
-    options:{plugins:{legend:{position:'bottom'}}, scales:{y:{ticks:{callback:v=>'$'+v.toFixed(3)}}}}});
+    {label:'PromptPrint', data:cats.map(c=>c[1].pp_cost), backgroundColor:col('green')}]},
+    options:{indexAxis:'y',plugins:{legend:{position:'bottom'}},
+      scales:{x:{ticks:{maxTicksLimit:4,callback:v=>'$'+v.toFixed(3)}},y:{grid:{display:false},ticks:{autoSkip:false,padding:3}}}}});
 }
 
 // ---------- integrate + config
 (async () => {
   CFG = await (await fetch('/api/config')).json();
-  $('#mode').textContent = CFG.mock ? 'MOCK MODE' : 'LIVE · ' + Object.values(CFG.models).join(' / ');
+  $('#mode').textContent = CFG.mock ? 'MOCK MODE' : 'LIVE';
+  $('#mode').title = CFG.mock ? 'Simulated usage' : Object.values(CFG.models).join(' / ');
   $('#mode').classList.toggle('live', !CFG.mock);
   const base = location.origin;
   $('#snip-py').textContent =
 `from openai import OpenAI
 
 client = OpenAI(
-    base_url="${base}/v1",   # ← the only change
+    base_url="${base}/v1",
     api_key="anything",
 )
 
 r = client.chat.completions.create(
     model="promptprint-auto",
-    messages=[{"role": "user", "content": "Fix the typo: Teh meeting is at noon"}],
+    messages=[{
+        "role": "user",
+        "content": "Fix the typo: Teh meeting is at noon"
+    }],
 )
 print(r.choices[0].message.content)`;
   $('#snip-curl').textContent =
@@ -438,14 +860,21 @@ print(r.choices[0].message.content)`;
   -H "Content-Type: application/json" \\
   -H "X-PromptPrint-Org: acme" \\
   -d '{"model":"promptprint-auto",
-       "messages":[{"role":"user","content":"What is the capital of France?"}]}'
+       "messages":[{
+         "role":"user",
+         "content":"What is the capital of France?"
+       }]}'
 
 # response includes "promptprint": {route, cost_usd,
 #   baseline_cost_usd, saved_pct, reasons}`;
+  // Keep long URLs readable on phones without inserting characters into copied commands.
+  const curl = $('#snip-curl');
+  const suffix = curl.firstChild.splitText(('curl '+base+'/v1/').length);
+  suffix.before(document.createElement('wbr'));
   const a = CFG.assumptions, pr = CFG.pricing;
-  $('#method').innerHTML = `<b>Cost</b> = real token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
+  $('#method').innerHTML = `<b>Cost</b> = ${CFG.mock?"simulated":"measured"} token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
   <b>Energy</b> is an estimate: ${a.wh_per_1k_tokens.nano}/${a.wh_per_1k_tokens.mini}/${a.wh_per_1k_tokens.full} Wh per 1k tokens (nano/mini/full), anchored to Google's published ~0.24 Wh median text prompt (2025). Water ${a.water_l_per_kwh} L/kWh, carbon ${a.carbon_g_per_kwh} g/kWh. Real values vary by hardware, region and cooling — all editable in <code>config.py</code>.<br>
-  <b>Live dashboard</b> compares against the same tokens on the largest model; the <b>Benchmark Lab</b> measures both systems for real.`;
+  <b>Impact</b> compares against the same tokens on the largest model. <b>Benchmark Lab</b> runs both systems. Mock mode simulates both.`;
   refreshTicker();
   pollBench(true);
 })();
