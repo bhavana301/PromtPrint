@@ -9,34 +9,53 @@
     #report .xr-spin{width:24px;height:24px;border:2px solid #e5e7eb;border-top-color:#5e5f6e;
       border-radius:50%;animation:xr-spin .95s linear infinite!important}
     @keyframes xr-spin{to{transform:rotate(360deg)}}
-    #report .xr-panel{position:relative;isolation:isolate;margin:16px 0 8px;height:320px;
-      border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:white;
+    #report .xr-panel{position:relative;isolation:isolate;margin:16px 0 12px;height:320px;
+      border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#fff;
       --x:50%;--y:50%;font:13px/1.4 var(--mono);color:#5e5f6e}
     #report .xr-scroll,#report .xr-clip,#report .xr-zoom{position:absolute;inset:0;overflow:hidden}
-    #report .xr-scroll{overflow-y:auto;scrollbar-width:thin}
+    #report .xr-scroll{overflow-y:auto;scrollbar-width:thin;scrollbar-color:#d1d5db transparent}
     #report .xr-list{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:76px 0}
-    #report .xr-row{position:relative;flex:none;height:30px;line-height:30px;white-space:nowrap;
-      padding:0 16px;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #f1f2f4}
+    #report .xr-row{position:relative;flex:none;height:36px;line-height:36px;white-space:nowrap;
+      padding:0 16px 0 64px;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #f1f2f4}
+    #report .xr-row:before{content:attr(data-index);position:absolute;left:0;width:48px;
+      text-align:center;font-size:12px;color:#70717d;border-right:1px solid #f1f2f4}
+    #report .xr-scroll .xr-current{background:#f4f7f5;color:#131316;box-shadow:inset 3px 0 #16a34a}
+    #report .xr-current:before{color:#15803d;font-weight:600}
     #report .xr-clip{pointer-events:none;background:white;clip-path:circle(90px at var(--x) var(--y))}
     #report .xr-zoom{transform-origin:var(--x) var(--y);transform:scale(1.08)}
-    #report .xr-row.xr-waste{background:#fff1f1}
-    #report .xr-values{position:absolute;left:var(--x);top:0;transform:translateX(-50%);height:100%;
-      display:flex;align-items:center;justify-content:space-between;width:152px;
-      background:white;padding:0 3px;gap:4px;font:500 10px/1.5 var(--mono);color:#5e5f6e}
-    #report .xr-waste .xr-values{background:#fff1f1;color:#dc2626}
-    #report .xr-chip{padding:2px 4px;border-radius:5px;color:#131316;background:#e5e7eb;
-      font:600 10px/1.5 Geist,sans-serif}
-    #report .xr-chip.nano,#report .xr-chip.cache{background:#dcfce7;color:#15803d}
-    #report .xr-chip.full{background:#131316;color:white}
+    #report .xr-row.xr-waste{background:#fff4f3}
     #report .xr-lens{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);
       width:180px;height:180px;border-radius:50%;border:1px solid white;cursor:grab;
-      touch-action:none;user-select:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.6),
-      inset 0 0 8px rgba(255,255,255,.8),0 12px 40px rgba(0,0,0,.18)}
+      touch-action:none;user-select:none;display:grid;place-items:center;
+      background:radial-gradient(closest-side,#fff 35%,rgba(255,255,255,.88) 65%,rgba(255,255,255,.08) 100%),
+        linear-gradient(145deg,#fff9,transparent 55%,#b6d5ce40);
+      backdrop-filter:blur(2px);box-shadow:0 0 0 1px #1313161c,0 3px 6px #13131612,
+      0 12px 40px rgba(0,0,0,.15),inset 0 1px 0 rgba(255,255,255,.6),
+      inset 0 -4px 10px #455a6626,inset 0 5px 7px white}
+    #report .xr-lens:before{content:"";position:absolute;inset:4px;border-radius:50%;
+      border:1px solid transparent;border-top-color:white;border-bottom-color:#fffc;
+      box-shadow:inset 0 1px 3px #25374212;transform:rotate(-23deg)}
     #report .xr-lens:active{cursor:grabbing}
     #report .xr-edge{position:absolute;inset:0;border-radius:inherit;pointer-events:none;
-      mask-image:radial-gradient(circle closest-side,transparent 89%,black 96%,transparent 100%);
+      mask-image:radial-gradient(circle closest-side,transparent 87%,black 95%,transparent 100%);
       backdrop-filter:url(#xr-glass)}
-    #report .xr-caption{display:block;color:#5e5f6e}
+    #report .xr-values{position:relative;display:flex;flex-direction:column;align-items:center;
+      gap:4px;font:500 12px/1.4 Geist,sans-serif;color:#5e5f6e}
+    #report .xr-chip{padding:4px 10px;border-radius:99px;background:#f1f2f4;color:#313139;
+      font-weight:600;white-space:nowrap;margin-bottom:4px}
+    #report .xr-chip.nano,#report .xr-chip.cache{background:#dcfce7;color:#15803d}
+    #report .xr-chip.full{background:#131316;color:white}
+    #report .xr-reading{font:600 20px/1.25 var(--mono);letter-spacing:-.05em;color:#131316}
+    #report .xr-waste .xr-reading{color:#dc2626}
+    #report .xr-selection{display:flex;align-items:baseline;gap:12px;line-height:1.5;min-height:24px}
+    #report .xr-selection span{flex:none;color:#15803d;font:500 12px var(--mono)}
+    #report .xr-selection p{margin:0;overflow-wrap:anywhere;color:#131316;max-height:6em;overflow:auto}
+    #report .xr-caption{display:block;color:#5e5f6e;margin-top:8px}
+    @media(max-width:640px){
+      #report .xr-row{padding:0 8px 0 42px}
+      #report .xr-row:before{width:34px}
+      #report .xr-selection{flex-direction:column;gap:4px;min-height:72px}
+    }
   `;
   document.head.append(style);
 
@@ -172,31 +191,40 @@
         <div class="xr-clip" aria-hidden="true"><div class="xr-zoom"><div class="xr-list"></div></div></div>
         <div class="xr-lens" tabindex="0" role="group" aria-label="X-Ray lens. Drag or use arrow keys to move."></div>
       </div>
+      <div class="xr-selection"><span></span><p></p></div>
       <small class="xr-caption">Drag the lens to X-ray the log.</small>`;
     const panel = card.querySelector('.xr-panel');
     const glass = card.querySelector('.xr-lens');
     const scroll = card.querySelector('.xr-scroll');
     const [base,reveal] = panel.querySelectorAll('.xr-list');
-    for (const row of rows.slice(0,40)){
+    const prompts = rows.slice(0,40);
+    const selection = card.querySelector('.xr-selection');
+    const readings = prompts.map((row,index)=>{
       const plain = document.createElement('div');
       plain.className = 'xr-row';
+      plain.dataset.index = String(index+1).padStart(2,'0');
       plain.textContent = row.prompt;
       const detailed = plain.cloneNode(true);
-      const values = document.createElement('span');
+      const values = document.createElement('div');
       values.className = 'xr-values';
       const chip = document.createElement('span');
       chip.className = 'xr-chip '+row.better_route;
       const sent = row.sent_to==='full' ? 'GPT-5' : row.sent_to.toUpperCase();
       const route = row.better_route.toUpperCase();
-      chip.textContent = row.sent_to===row.better_route ? 'needed '+route : sent+' → '+route;
-      const waste = row.wasted_wh.toFixed(4)+' Wh';
-      values.append(chip,document.createTextNode(waste));
-      if (row.wasted_wh>0) detailed.classList.add('xr-waste');
-      detailed.append(values);
-      plain.setAttribute('aria-label',row.prompt+', '+chip.textContent+', '+waste+' wasted');
+      chip.textContent = row.sent_to===row.better_route ? 'Needed '+route : sent+' → '+route;
+      const reading = document.createElement('span');
+      reading.className = 'xr-reading';
+      reading.textContent = row.wasted_wh.toFixed(4)+' Wh';
+      values.append(chip,reading,document.createTextNode('Est. energy wasted'));
+      if (row.wasted_wh>0){
+        detailed.classList.add('xr-waste');
+        values.classList.add('xr-waste');
+      }
+      plain.setAttribute('aria-label',row.prompt+', '+chip.textContent+', '+reading.textContent+' wasted');
       base.append(plain);
       reveal.append(detailed);
-    }
+      return values;
+    });
     if (window.SVGFEDisplacementMapElement && CSS.supports('backdrop-filter','url(#xr-glass)')){
       glass.innerHTML = `
         <svg width="0" height="0" aria-hidden="true" style="position:absolute">
@@ -205,6 +233,23 @@
             <feDisplacementMap in="SourceGraphic" in2="grain" scale="7" xChannelSelector="R" yChannelSelector="G"/>
           </filter>
         </svg><span class="xr-edge"></span>`;
+    }
+    // Keep one complete reading in the optical centre, away from the curved edge.
+    const focus = document.createElement('div');
+    glass.append(focus);
+    let selected = -1, firstCentre, rowHeight;
+    function selectRow(){
+      if (!rowHeight) return;
+      const index = clamp(Math.round((y + scroll.scrollTop - firstCentre)/rowHeight),0,prompts.length-1);
+      if (selected===index) return;
+      base.children[selected]?.classList.remove('xr-current');
+      selected = index;
+      const row = base.children[index];
+      row.classList.add('xr-current');
+      focus.replaceChildren(readings[index]);
+      selection.firstElementChild.textContent = 'Request '+row.dataset.index;
+      selection.lastElementChild.textContent = prompts[index].prompt;
+      selection.lastElementChild.scrollTop = 0;
     }
     let x=0, y=0, drag, frame, drifting=!reduced.matches, visible=false;
     const started = performance.now();
@@ -230,6 +275,7 @@
       y = clamp(top,90,height-90);
       panel.style.setProperty('--x',x+'px');
       panel.style.setProperty('--y',y+'px');
+      selectRow();
     }
     function stop(){
       drifting=false;
@@ -239,7 +285,7 @@
       if (!drifting || reduced.matches || !visible || document.hidden) return;
       const t = (now-started)/1000;
       move(panel.clientWidth/2+Math.min(64,panel.clientWidth*.13)*Math.sin(t*.36),
-           panel.clientHeight/2+24*Math.sin(t*.55));
+           panel.clientHeight/2+8*Math.sin(t*.55));
       frame = requestAnimationFrame(drift);
     });
     function resume(){
@@ -248,8 +294,18 @@
     }
     function alignRows(){
       reveal.style.transform = 'translateY(' + (-scroll.scrollTop) + 'px)';
+      selectRow();
     }
     scroll.addEventListener('scroll',guard(alignRows),options);
+    glass.addEventListener('wheel',guard(e=>{
+      if (e.ctrlKey || !e.deltaY) return;
+      const old = scroll.scrollTop;
+      scroll.scrollTop += e.deltaY * (e.deltaMode===1 ? rowHeight : 1);
+      if (scroll.scrollTop!==old){
+        e.preventDefault();
+        stop();
+      }
+    }),{...options,passive:false});
     panel.addEventListener('pointerdown',guard(e=>{
       stop();
       if (e.button!==0 || !e.isPrimary) return;
@@ -257,7 +313,11 @@
       const box = panel.getBoundingClientRect();
       const dx = e.clientX-box.left-panel.clientLeft;
       const dy = e.clientY-box.top-panel.clientTop;
-      if (!glass.contains(e.target)) move(dx,dy);
+      if (!glass.contains(e.target)){
+        const target = clamp(dy,90,panel.clientHeight-90);
+        scroll.scrollTop += dy-target;
+        move(dx,target);
+      }
       drag = {id:e.pointerId,x:e.clientX-x,y:e.clientY-y};
       panel.setPointerCapture(e.pointerId);
       e.preventDefault();
@@ -267,18 +327,26 @@
     }),options);
     panel.addEventListener('lostpointercapture',()=>{drag=null;},options);
     glass.addEventListener('keydown',guard(e=>{
-      const step = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-16],ArrowDown:[0,16]}[e.key];
+      const step = {ArrowLeft:[-16,0],ArrowRight:[16,0],ArrowUp:[0,-rowHeight],ArrowDown:[0,rowHeight]}[e.key];
       if (!step) return;
       e.preventDefault();
       stop();
-      move(x+step[0],y+step[1]);
+      const next = y+step[1];
+      const target = clamp(next,90,panel.clientHeight-90);
+      scroll.scrollTop += next-target;
+      move(x+step[0],target);
     }),options);
     try {
       report.querySelector('.table-wrap').before(card);
       // Leave enough scroll range for the lens centre to reach both end rows.
-      scroll.scrollTop = Math.min(68, (scroll.scrollHeight-scroll.clientHeight)/2);
+      const centre = scroll.clientHeight/2;
+      const first = base.firstElementChild;
+      const offset = first.offsetTop + first.offsetHeight/2 + 4*first.offsetHeight - centre;
+      scroll.scrollTop = Math.min(offset, (scroll.scrollHeight-scroll.clientHeight)/2);
       alignRows();
       resize = new ResizeObserver(guard(()=>{
+        rowHeight = base.firstElementChild.offsetHeight;
+        firstCentre = base.firstElementChild.offsetTop + rowHeight/2;
         if (!x || drifting) move(panel.clientWidth/2,panel.clientHeight/2);
         else move(x,y);
       }));
