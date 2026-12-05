@@ -116,7 +116,7 @@ def _one(item, run_org):
 
 
 # A smaller, still-representative set for rate-limited free tiers (BENCH_SET=quick).
-QUICK_IDS = ["sp1", "sp2", "f1", "f3", "f5", "m1", "m4", "m5", "x1", "x4", "w1", "w2", "s1",
+QUICK_IDS = ["z1", "z2", "z3", "sp1", "sp2", "f1", "f3", "f5", "m1", "m4", "m5", "x1", "x4", "w1", "w2", "s1",
              "c1", "c4", "r1", "r4", "p1", "p2", "p3", "p6", "p7"]
 
 
@@ -198,9 +198,17 @@ def summarize(results):
         "median_latency_baseline_ms": statistics.median(r["base_latency_ms"] for r in results),
         "median_latency_promptprint_ms": statistics.median(r["pp_latency_ms"] for r in results),
         "escalations": sum(r["escalated"] for r in results),
+        # Energy per Validated Answer: total energy / answers that passed their quality check.
+        # Saving energy only counts if the answers are still right.
+        "validated_baseline": sum(1 for r in results if r["base_score"] >= 1.0),
+        "validated_promptprint": sum(1 for r in results if r["pp_score"] >= 1.0),
+        "eva_baseline_wh": be / max(1, sum(1 for r in results if r["base_score"] >= 1.0)),
+        "eva_promptprint_wh": pe / max(1, sum(1 for r in results if r["pp_score"] >= 1.0)),
+        "zero_llm": sum(1 for r in results if r["route"] == "local"),
         "judge_cost": sum(r["judge_cost"] for r in results),
         "mix": mix, "by_category": cats,
     }
+    s["eva_reduction_pct"] = (1 - s["eva_promptprint_wh"] / s["eva_baseline_wh"]) * 100 if s["eva_baseline_wh"] else 0
     s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut estimated energy use by "
                      f"{s['energy_reduction_pct']:.0f}% and inference cost by {s['cost_reduction_pct']:.0f}%, "
                      f"avoided {s['generations_avoided']} model generations, and kept "

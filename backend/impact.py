@@ -37,7 +37,7 @@ def summarize(rows: list[dict]) -> dict:
     e_base = sum(r["baseline_energy_wh"] for r in rows)
     saved_wh = max(0.0, e_base - e_pp)
     cache_hits = sum(1 for r in rows if r["source"].startswith("cache"))
-    mix = {"cache": cache_hits, "nano": 0, "mini": 0, "full": 0}
+    mix = {"local": 0, "cache": cache_hits, "nano": 0, "mini": 0, "full": 0}
     for r in rows:
         if not r["source"].startswith("cache"):
             mix[r["tier"]] = mix.get(r["tier"], 0) + 1

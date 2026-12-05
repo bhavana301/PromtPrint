@@ -1,4 +1,4 @@
-"""The PromptPrint pipeline: cache → route → generate → verify → (escalate) → store → account."""
+"""The PromptPrint pipeline: zero-LLM → cache → route → generate → verify → (escalate) → store → account."""
 import time
 
 import cache
@@ -6,6 +6,7 @@ import db
 import impact
 import llm
 import quality
+import zerollm
 from config import BUDGET_MAX_TIER, BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, TIERS
 from router import route
 
@@ -38,6 +39,15 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
     trace, overhead = [], 0.0
     namespace = org
     budget = budget_state(org)
+
+    # 0. Zero-LLM: can plain code answer this exactly? Then no model runs at all. ------------
+    user_turns = [m for m in messages if m.get("role") == "user"]
+    z = zerollm.solve(prompt) if len(user_turns) == 1 else None
+    if z:
+        trace.append({"step": "Zero-LLM", "detail": f"{z['kind']} detected: {z['detail']}", "ok": True})
+        trace.append({"step": "Executed locally", "detail": "deterministic code, no AI model called", "ok": True})
+        trace.append({"step": "Verified", "detail": z["check"], "ok": True})
+        return _finish_zero(org, budget, prompt, z, trace, t0, log)
 
     # 1. Cache -------------------------------------------------------------------------
     vec = None
@@ -135,6 +145,31 @@ def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0,
         "similarity": similarity,
         "water_saved_ml": impact.water_l(max(0, base_energy - energy)) * 1000,
         "carbon_saved_g": impact.carbon_g(max(0, base_energy - energy)),
+    }
+
+
+LOCAL_WH = 0.00001  # a few ms of CPU: negligible next to any model call, but not zero
+
+
+def _finish_zero(org, budget, prompt, z, trace, t0, log):
+    """Answered by code. Counterfactual = a short full-model answer (estimate; Benchmark Lab measures it)."""
+    pt, ct = max(5, len(prompt) // 4 + 3), 40
+    base_cost = impact.tier_cost("full", pt, ct)
+    base_energy = impact.energy_wh("full", pt, ct)
+    row = {
+        "org": org, "prompt": prompt[:500], "source": "zero_llm", "tier": "local", "model": "deterministic",
+        "prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0, "overhead_cost": 0.0,
+        "baseline_cost": base_cost, "energy_wh": LOCAL_WH, "baseline_energy_wh": base_energy,
+        "latency_ms": int((time.time() - t0) * 1000), "escalated": 0, "generations": 0,
+        "reasons": [f"zero-LLM: {z['kind']}"], "budget_capped": 0, "budget": budget,
+    }
+    if log:
+        db.log_request(row)
+    return {
+        **row, "answer": z["answer"], "total_cost": 0.0, "saved_pct": 100.0, "category": "zero_llm",
+        "attempts": [], "trace": trace, "similarity": None, "zero_llm": z,
+        "water_saved_ml": impact.water_l(max(0, base_energy - LOCAL_WH)) * 1000,
+        "carbon_saved_g": impact.carbon_g(max(0, base_energy - LOCAL_WH)),
     }
 
 
