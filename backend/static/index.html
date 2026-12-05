@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PromptPrint — intelligence without the unnecessary footprint</title>
+<title>PromptPrint: the carbon meter for AI. Same answers, a fraction of the footprint.</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
@@ -91,7 +91,9 @@
   .grid>*{min-width:0}
   .table-wrap{overflow:auto}
   .table-wrap table{min-width:660px}
-  td{overflow-wrap:anywhere}
+  td:first-child,.judge-row b{overflow-wrap:anywhere}
+  td.num{white-space:nowrap}
+  #recent td:nth-child(2){min-width:96px}
   .chart{position:relative;height:210px}
   .stack{display:grid;gap:16px;margin-top:20px}
   #report .headline{max-width:68ch}
@@ -121,13 +123,19 @@
   .budget .bar{margin:6px 0;height:8px}
   .budget small{font-size:12px}
   .cap{display:inline-block;color:var(--red);background:#361e1b;border-radius:20px;padding:2px 7px;font-size:11px;white-space:nowrap}
+  footer{text-align:center;font-size:13px;padding:18px;border-top:1px solid var(--line)}
+  #play h1{line-height:1.15;margin:12px 0}
+  #result:has(.empty){display:grid;place-items:center}
+  #result .empty{border:none;max-width:38ch;line-height:1.6}
+  #play .sub{margin-bottom:28px}
+  @media(min-width:961px){#play .grid{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
 <header>
   <div>
     <div class="logo">Prompt<span>Print</span></div>
-    <div class="tag">Intelligence without the unnecessary footprint</div>
+    <div class="tag">The carbon meter for AI</div>
   </div>
   <span id="mode" class="badge">…</span>
   <nav>
@@ -140,18 +148,18 @@
 </header>
 <div class="ticker" id="ticker">
   <span>Requests <b id="tk-req">0</b></span>
-  <span>API cost saved <b id="tk-cost">$0.0000</b></span>
   <span>Energy saved <b id="tk-wh">0 Wh</b><span class="est">est.</span></span>
   <span>Water saved <b id="tk-water">0 mL</b><span class="est">est.</span></span>
   <span>CO₂ avoided <b id="tk-co2">0 g</b><span class="est">est.</span></span>
+  <span>API cost saved <b id="tk-cost">$0.0000</b></span>
   <span>Served from cache <b id="tk-cache">0%</b></span>
 </div>
 
 <main>
 <!-- ============================ PLAYGROUND ============================ -->
 <section id="play" class="on">
-  <h1>Every prompt gets the model it deserves.</h1>
-  <p class="sub">PromptPrint reads each request, reuses safe answers, routes to the smallest capable model, checks the answer, and escalates only when needed.</p>
+  <h1>PromptPrint: the carbon meter for AI.<br><span class="ok">Same answers, a fraction of the footprint.</span></h1>
+  <p class="sub">Try a prompt to see which model handles it, why it was chosen and how much energy it uses.</p>
   <div class="grid g2">
     <div class="card">
       <h3>Prompt</h3>
@@ -163,7 +171,7 @@
         <label class="tg"><input type="checkbox" id="usecache" checked> Cache</label>
       </div>
     </div>
-    <div class="card" id="result"><div class="empty">Try a demo prompt on the left.<br><span style="font-size:13px">Scene order: spelling → system design → paraphrase → different country.</span></div></div>
+    <div class="card" id="result"><div class="empty">Choose an example or send a prompt to see the route, quality checks and answer.</div></div>
   </div>
   <div id="vs"></div>
 </section>
@@ -184,14 +192,14 @@
 
 <section id="impact">
   <div class="row" style="justify-content:space-between;align-items:flex-end">
-    <div><h1>Impact</h1><p class="sub" style="margin:0">Live from every request through the gateway. Cost is computed from real token usage; environmental figures are scenario estimates.</p></div>
+    <div><h1>Impact</h1><p class="sub" style="margin:0">Energy, water and CO₂ are estimates. Cost is measured from token usage in live mode and simulated in mock mode.</p></div>
     <button class="btn ghost" id="reset">Reset demo data</button>
   </div>
   <div class="grid g4" style="margin-top:22px">
-    <div class="card kpi"><h3>API cost saved</h3><div class="v" id="k-cost">—</div><div class="n" id="k-cost-n"></div></div>
     <div class="card kpi"><h3>Energy saved <span class="est">est.</span></h3><div class="v" id="k-wh">—</div><div class="n" id="k-wh-n"></div></div>
-    <div class="card kpi"><h3>Served from cache</h3><div class="v" id="k-cache">—</div><div class="n" id="k-cache-n"></div></div>
     <div class="card kpi"><h3>Water / CO₂ <span class="est">est.</span></h3><div class="v" id="k-water">—</div><div class="n" id="k-co2"></div></div>
+    <div class="card kpi"><h3>API cost saved</h3><div class="v" id="k-cost">—</div><div class="n" id="k-cost-n"></div></div>
+    <div class="card kpi"><h3>Served from cache</h3><div class="v" id="k-cache">—</div><div class="n" id="k-cache-n"></div></div>
   </div>
   <div class="grid g2" id="controls" style="margin-top:16px">
     <div class="card">
@@ -220,9 +228,9 @@
         <input type="range" id="scale" min="4" max="8" step="0.1" value="6">
         <div class="muted" style="font-size:13px"><b class="mono" id="scale-n" style="color:var(--text)">1,000,000</b> requests / month · using <span id="scale-src">live</span> per-request savings</div>
       </div>
-      <div class="kpi"><h3>Cost saved / mo</h3><div class="v" id="p-cost">—</div></div>
       <div class="kpi"><h3>Energy saved / mo <span class="est">est.</span></h3><div class="v" id="p-kwh">—</div></div>
       <div class="kpi"><h3>Water saved / mo <span class="est">est.</span></h3><div class="v" id="p-water">—</div></div>
+      <div class="kpi"><h3>Cost saved / mo</h3><div class="v" id="p-cost">—</div></div>
     </div>
   </div>
 </section>
@@ -263,6 +271,7 @@
   </div>
 </section>
 </main>
+<footer class="muted">SDG 12 · Responsible Consumption &nbsp; / &nbsp; SDG 13 · Climate Action</footer>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -341,7 +350,7 @@ function renderResult(p){
       <div class="metric"><div class="k">Saved</div><div class="v ok">${Math.max(0,p.saved_pct).toFixed(0)}%</div></div>
       <div class="metric"><div class="k">Latency</div><div class="v">${(p.latency_ms/1000).toFixed(2)}s</div></div>
     </div>
-    <div class="muted" style="font-size:12px;margin-top:8px">Est. water saved ${p.water_saved_ml.toFixed(3)} mL · CO₂ avoided ${p.carbon_saved_g.toFixed(4)} g · ${p.prompt_tokens}+${p.completion_tokens} tokens</div>
+    <div class="muted" style="font-size:12px;margin-top:8px">Est. energy used ${p.energy_wh.toFixed(5)} Wh · water saved ${p.water_saved_ml.toFixed(3)} mL · CO₂ avoided ${p.carbon_saved_g.toFixed(4)} g · ${p.prompt_tokens}+${p.completion_tokens} tokens</div>
     <div class="answer">${md(p.answer)}</div>`;
 }
 
@@ -350,7 +359,8 @@ function renderVs(p, b){
   const ratio = b.cost && p.total_cost ? (b.cost / p.total_cost) : null;
   $('#vs').innerHTML = `<div class="card" style="margin-top:16px">
     <h3>Side by side — same prompt</h3>
-    <div class="headline">PromptPrint: <em>${fmt$(p.total_cost)}</em> in ${(p.latency_ms/1000).toFixed(1)}s &nbsp;·&nbsp; Always-largest: ${fmt$(b.cost)} in ${(b.latency_ms/1000).toFixed(1)}s ${p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
+    <div class="headline">Estimated energy: <em>${p.energy_wh.toFixed(5)} Wh</em> vs ${b.energy_wh.toFixed(5)} Wh</div>
+    <div class="muted">PromptPrint: ${fmt$(p.total_cost)} in ${(p.latency_ms/1000).toFixed(1)}s &nbsp;·&nbsp; Always-largest: ${fmt$(b.cost)} in ${(b.latency_ms/1000).toFixed(1)}s ${p.source.startsWith('cache') ? '<span class="muted">(no generation — served from cache)</span>' : ratio && ratio>1 ? `<span class="muted">(${ratio.toFixed(0)}× cheaper)</span>` : ''}</div>
     <div class="vs">
       <div><div class="muted mono" style="font-size:12px">PromptPrint → <span class="t-${route}">${label(route)}</span> ${esc(p.model)}</div><div class="answer">${md(p.answer)}</div></div>
       <div><div class="muted mono" style="font-size:12px">Conventional → ${esc(b.model)}</div><div class="answer">${md(b.text)}</div></div>
@@ -531,14 +541,18 @@ async function loadStats(){
   updateScale();
 }
 function perRequest(){
-  if (BENCH){ const s = BENCH.summary; return {src:'measured benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
+  if (BENCH){ const s = BENCH.summary; return {src:BENCH.mock?'mock benchmark':'measured benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
   if (LAST_STATS && LAST_STATS.summary.requests){ const s = LAST_STATS.summary; return {src:'live', cost:s.cost_saved/s.requests, wh:s.energy_saved_wh/s.requests}; }
   return null;
 }
 function updateScale(){
   const n = Math.round(Math.pow(10, +$('#scale').value));
   $('#scale-n').textContent = n.toLocaleString();
-  const p = perRequest(); if (!p){ return; }
+  const p = perRequest();
+  if (!p){
+    for (const id of ['#p-cost','#p-kwh','#p-water']) $(id).textContent = '—';
+    return;
+  }
   $('#scale-src').textContent = p.src;
   $('#p-cost').textContent = fmt$(Math.max(0,p.cost*n));
   $('#p-kwh').textContent = fmtWh(Math.max(0,p.wh*n));
@@ -572,7 +586,7 @@ async function pollBench(once){
 }
 function renderBench(b){
   const s = b.summary;
-  const hl = `Across <em>${s.n}</em> benchmark requests, PromptPrint cut inference cost by <em>${s.cost_reduction_pct.toFixed(0)}%</em> and avoided <em>${s.generations_avoided}</em> model generations while keeping <em>${s.quality_retained_pct.toFixed(0)}%</em> of baseline answer quality.`;
+  const hl = `Across <em>${s.n}</em> benchmark requests, PromptPrint cut estimated energy use by <em>${s.energy_reduction_pct.toFixed(0)}%</em> and inference cost by <em>${s.cost_reduction_pct.toFixed(0)}%</em>, avoided <em>${s.generations_avoided}</em> model generations, and kept <em>${s.quality_retained_pct.toFixed(0)}%</em> of baseline answer quality.`;
   const row = (k, a, p, better) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num ${better?'ok':''}">${p}</td></tr>`;
   const cats = Object.entries(s.by_category);
   $('#benchout').innerHTML = `
@@ -584,7 +598,7 @@ function renderBench(b){
   <div class="grid g2" style="margin-top:16px">
     <div class="card"><h3>Conventional vs PromptPrint</h3><table>
       <thead><tr><th>Metric</th><th class="num">Always-largest</th><th class="num">PromptPrint</th></tr></thead><tbody>
-      ${row('API cost (measured)', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
+      ${row('API cost ('+(b.mock?'simulated':'measured')+')', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
       ${row('Model generations', s.generations_baseline, s.generations_promptprint, true)}
       ${row('Median latency', (s.median_latency_baseline_ms/1000).toFixed(2)+'s', (s.median_latency_promptprint_ms/1000).toFixed(2)+'s', s.median_latency_promptprint_ms < s.median_latency_baseline_ms)}
       ${row('Answer quality', s.quality_baseline_pct.toFixed(1)+'%', s.quality_promptprint_pct.toFixed(1)+'%', s.quality_promptprint_pct >= s.quality_baseline_pct)}
@@ -592,7 +606,7 @@ function renderBench(b){
       </tbody></table></div>
     <div class="card"><h3>Cost by task type</h3><canvas id="catChart" height="190"></canvas></div>
   </div>
-  <div class="card" style="margin-top:16px"><h3>Every prompt</h3><table>
+  <div class="card table-wrap" style="margin-top:16px"><h3>Every prompt</h3><table>
     <thead><tr><th>Prompt</th><th>Type</th><th>Route</th><th class="num">Cost (largest)</th><th class="num">Cost (PP)</th><th class="num">Quality (largest / PP)</th></tr></thead><tbody>
     ${b.results.map(r => `<tr><td>${esc(r.prompt.slice(0,64))}${r.prompt.length>64?'…':''}</td><td class="muted">${r.category}</td><td><span class="tierdot bg-${r.route}"></span>${label(r.route)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="num muted">${fmt$(r.base_cost)}</td><td class="num">${fmt$(r.pp_cost)}</td><td class="num">${r.base_score.toFixed(1)} / <span class="${r.pp_score>=r.base_score?'ok':'bad'}">${r.pp_score.toFixed(1)}</span></td></tr>`).join('')}
     </tbody></table></div>`;
@@ -632,9 +646,9 @@ print(r.choices[0].message.content)`;
 # response includes "promptprint": {route, cost_usd,
 #   baseline_cost_usd, saved_pct, reasons}`;
   const a = CFG.assumptions, pr = CFG.pricing;
-  $('#method').innerHTML = `<b>Cost</b> = real token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
+  $('#method').innerHTML = `<b>Cost</b> = ${CFG.mock?"simulated":"measured"} token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
   <b>Energy</b> is an estimate: ${a.wh_per_1k_tokens.nano}/${a.wh_per_1k_tokens.mini}/${a.wh_per_1k_tokens.full} Wh per 1k tokens (nano/mini/full), anchored to Google's published ~0.24 Wh median text prompt (2025). Water ${a.water_l_per_kwh} L/kWh, carbon ${a.carbon_g_per_kwh} g/kWh. Real values vary by hardware, region and cooling — all editable in <code>config.py</code>.<br>
-  <b>Live dashboard</b> compares against the same tokens on the largest model; the <b>Benchmark Lab</b> measures both systems for real.`;
+  <b>Impact</b> compares against the same tokens on the largest model. <b>Benchmark Lab</b> runs both systems. Mock mode simulates both.`;
   refreshTicker();
   pollBench(true);
 })();

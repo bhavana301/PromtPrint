@@ -62,6 +62,15 @@ def embed(text: str) -> tuple[np.ndarray, int]:
 _STOP = set("a an the is are was what which who whom tell me please of in on for to and or my your our its it this that "
             "do does can could would should be city".split())
 _CANNED = [
+    (r"distributed rate limiter for an api gateway",
+     "Use a **token bucket per API key**. Give each region a share of the global refill rate and "
+     "serve requests from local buckets. Reject requests with HTTP 429 when a bucket runs dry.\n\n"
+     "**Trade-off:** regional quotas keep latency low but can leave capacity idle. Periodically "
+     "rebalance quotas using demand. For a strict global limit, issue short leases from a consistent "
+     "coordinator and stop accepting traffic when a lease expires."),
+    (r"former colleague for a referral",
+     "Hi Alex,\n\nI’m applying for a data science role on your team. Would you feel comfortable "
+     "referring me? I’d be happy to send my résumé and the job listing.\n\nThanks for considering it!"),
     (r"capital of germany", "Berlin."),
     (r"three mislabeled fruit boxes", "Draw from the box marked mixed. It must hold just one fruit. "
      "If you draw an apple, that box is apples. The box marked oranges must be mixed, "
@@ -89,8 +98,13 @@ def _mock_chat(tier, messages, t0):
             text = '{"name": "Maria Lopez", "email": "maria@acme.com", "company": "Acme Corp"}'
         elif re.search(r"\b(python|function|code|class)\b", low):
             # mock nano "forgets" the code block -> demonstrates quality-aware escalation
-            text = ("You can loop over the string and compare characters." if tier == "nano"
-                    else "```python\ndef solution(x):\n    return x\n```\nThis handles the edge cases.")
+            if tier == "nano":
+                text = "You can loop over the string and compare characters."
+            elif "is_palindrome" in low:
+                text = ("```python\ndef is_palindrome(s):\n    clean = ''.join(c for c in s.casefold() if c.isalnum())"
+                        "\n    return clean == clean[::-1]\n```")
+            else:
+                text = "```python\ndef solution(x):\n    return x\n```\nThis handles the edge cases."
         else:
             n = {"nano": 40, "mini": 120, "full": 260}[tier]
             text = (f"[mock {MODELS[tier]}] " + " ".join(["Here is a considered answer."] * (n // 5)))

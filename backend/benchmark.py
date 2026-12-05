@@ -173,8 +173,9 @@ def summarize(results):
         "judge_cost": sum(r["judge_cost"] for r in results),
         "mix": mix, "by_category": cats,
     }
-    s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut inference cost by {s['cost_reduction_pct']:.0f}% "
-                     f"and avoided {s['generations_avoided']} model generations while keeping "
+    s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut estimated energy use by "
+                     f"{s['energy_reduction_pct']:.0f}% and inference cost by {s['cost_reduction_pct']:.0f}%, "
+                     f"avoided {s['generations_avoided']} model generations, and kept "
                      f"{s['quality_retained_pct']:.0f}% of baseline answer quality.")
     return s
 
