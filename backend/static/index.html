@@ -108,7 +108,26 @@
   @keyframes shimmer{to{background-position:-50% 0}}
   #result,.impact-kpis .card{position:relative;isolation:isolate}
   #result:before,.impact-kpis .card:before{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;border-radius:inherit;
-    background:radial-gradient(320px circle at var(--x,-500px) var(--y,-500px),rgba(22,163,74,.06),transparent)}
+    background:radial-gradient(320px circle at calc(var(--x,-2) * 100%) calc(var(--y,-2) * 100%),rgba(22,163,74,.06),transparent)}
+  @media(hover:hover) and (prefers-reduced-motion:no-preference){
+    .impact-kpis .card{transition:transform .15s ease-out,border-color .15s}
+    .impact-kpis .card:hover{
+      transform:perspective(800px)
+        rotateX(clamp(-4deg,calc(4deg - var(--y,.5) * 8deg),4deg))
+        rotateY(clamp(-4deg,calc(var(--x,.5) * 8deg - 4deg),4deg))}
+  }
+  .route-column{display:contents}
+  .route-column:has(canvas){display:flex;flex-direction:column;gap:16px}
+  .router-scene:empty{display:none}
+  .router-scene{position:relative;overflow:hidden;height:380px;flex:none;background:var(--surface);
+    border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);margin-bottom:24px}
+  .router-scene canvas{display:block;width:100%;height:100%;touch-action:pan-y;cursor:grab}
+  .router-scene canvas:active{cursor:grabbing}
+  .router-scene small{position:absolute;left:16px;bottom:12px;font-size:12px;pointer-events:none}
+  @media(max-width:640px){.router-scene{height:260px}}
+  .route-column .router-scene{height:220px;margin:0}
+  .route-column:has(canvas) .empty{padding:16px 0}
+  .route-column:has(canvas) .empty svg{display:none}
   #result:has(.empty){display:flex;flex-direction:column}
   .empty{margin:auto;text-align:center;padding:32px 0;max-width:38ch;color:var(--muted)}
   .empty svg{display:block;margin:0 auto 24px;width:min(100%,264px)}
@@ -285,6 +304,8 @@
       </div>
       <button class="btn" id="send">Send through PromptPrint <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
     </div>
+    <div class="route-column">
+    <div class="router-scene"></div>
     <div class="card" id="result" aria-live="polite">
       <h2 class="card-title"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 14a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 8v8a3 3 0 1 1-3 3m3-3c0-7 12-1 12-9V3m-3 3 3-3 3 3"/></svg>Route analysis</h2>
       <div class="empty">
@@ -305,6 +326,7 @@
         <strong>Waiting for a prompt</strong>
         Send a prompt to see the selected model, quality checks and footprint savings.
       </div>
+    </div>
     </div>
   </div>
   <div id="vs"></div>
@@ -331,6 +353,7 @@
     <div><h1>Impact</h1><p class="sub">Energy, water and CO₂ are estimates. Cost is measured from token usage in live mode and simulated in mock mode.</p></div>
     <button class="btn ghost" id="reset">Reset demo data</button>
   </div>
+  <div class="router-scene"></div>
   <div class="grid g4 impact-kpis">
     <div class="card kpi hero"><h3>Energy saved <span class="est">est.</span></h3><div class="v" id="k-wh">—</div><div class="n" id="k-wh-n"></div></div>
     <div class="card kpi"><h3>Water saved <span class="est">est.</span></h3><div class="v" id="k-water">—</div></div>
@@ -445,10 +468,13 @@ function countTo(node, value, format){
 document.querySelectorAll('#result, .impact-kpis .card').forEach(card=>{
   card.addEventListener('mousemove', event=>{
     const box = card.getBoundingClientRect();
-    card.style.setProperty('--x', (event.clientX-box.left)+'px');
-    card.style.setProperty('--y', (event.clientY-box.top)+'px');
+    card.style.setProperty('--x', (event.clientX-box.left)/box.width);
+    card.style.setProperty('--y', (event.clientY-box.top)/box.height);
   });
-  card.addEventListener('mouseleave', ()=>card.style.removeProperty('--x'));
+  card.addEventListener('mouseleave', ()=>{
+    card.style.removeProperty('--x');
+    card.style.removeProperty('--y');
+  });
 });
 
 function mobileLabels(table){
@@ -524,6 +550,7 @@ async function send(){
     if (!r.ok) throw new Error(await r.text());
     const d = await r.json();
     renderResult(d.promptprint);
+    document.dispatchEvent(new CustomEvent('promptprint:ask', {detail:d.promptprint}));
     if (d.baseline) renderVs(d.promptprint, d.baseline);
     refreshTicker();
   } catch(e){ $('#result').innerHTML = `<div class="bad">Error: ${esc(e.message)}</div>`; }
@@ -689,8 +716,15 @@ window.addEventListener('DOMContentLoaded', ()=>{
 
 // ---------- stats / impact
 let cumChart, mixChart, LAST_STATS = null, BENCH = null;
+let statsRequest = 0, statsReceived = 0;
 async function refreshTicker(){
-  const d = await (await fetch('/api/stats')).json(); LAST_STATS = d;
+  const request = ++statsRequest;
+  const d = await (await fetch('/api/stats')).json();
+  // A send, tab switch and timer can request the same log concurrently.
+  if (request < statsReceived) return LAST_STATS;
+  statsReceived = request;
+  LAST_STATS = d;
+  document.dispatchEvent(new CustomEvent('promptprint:stats', {detail:d}));
   const s = d.summary;
   countTo($('#tk-req'),s.requests,v=>Math.round(v).toLocaleString());
   countTo($('#tk-cost'),Math.max(0,s.cost_saved),fmt$);
@@ -702,7 +736,11 @@ async function refreshTicker(){
   return d;
 }
 let renderedRequest;
-setInterval(()=>{ if ($('#impact').classList.contains('on')) loadStats(); }, 1200);
+setInterval(()=>{
+  if (document.hidden) return;
+  if ($('#impact').classList.contains('on')) loadStats();
+  else if ($('#play.on .router-scene[data-visible]')) refreshTicker();
+}, 1000);
 async function loadStats(){
   const d = await refreshTicker();
   const s = d.summary;
@@ -878,6 +916,13 @@ print(r.choices[0].message.content)`;
   refreshTicker();
   pollBench(true);
 })();
+</script>
+<script type="module">
+  import('/static/router3d.js').then(({mountRouterScene})=>{
+    mountRouterScene(document.querySelector('#play .router-scene'), {compact:true});
+    mountRouterScene(document.querySelector('#impact .router-scene'), {compact:false});
+    if (LAST_STATS) document.dispatchEvent(new CustomEvent('promptprint:stats', {detail:LAST_STATS}));
+  }).catch(()=>{ /* The dashboard works without WebGL. */ });
 </script>
 </body>
 </html>
