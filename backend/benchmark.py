@@ -84,7 +84,7 @@ def score(item, text):
     chk = item["check"]
     t = chk["type"]
     if t == "contains":
-        norm = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
+        norm = re.sub(r"[*_`]+", "", text).replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"').lower()
         return 1.0 if any(a.lower() in norm for a in chk["any"]) else 0.0
     if t == "json":
         from quality import _extract_json
@@ -218,6 +218,7 @@ def summarize(results):
         "judge_cost": sum(r["judge_cost"] for r in results),
         "mix": mix, "by_category": cats,
     }
+    s["split"] = split(results)
     s["eva_reduction_pct"] = (1 - s["eva_promptprint_wh"] / s["eva_baseline_wh"]) * 100 if s["eva_baseline_wh"] else 0
     s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut estimated energy use by "
                      f"{s['energy_reduction_pct']:.0f}% and inference cost by {s['cost_reduction_pct']:.0f}%, "
@@ -226,8 +227,45 @@ def summarize(results):
     return s
 
 
+HARD_CATEGORIES = {"complex"}  # fixed before any run: the design/reasoning set that SHOULD use the large model
+
+
+def split(results):
+    """Routine vs hard, by the dataset's own category labels (decided up front, not by outcome)."""
+    out = {}
+    for name, rows in (("routine", [r for r in results if r["category"] not in HARD_CATEGORIES]),
+                       ("hard", [r for r in results if r["category"] in HARD_CATEGORIES])):
+        if not rows:
+            continue
+        bc, pc = sum(r["base_cost"] for r in rows), sum(r["pp_cost"] for r in rows)
+        be, pe = sum(r["base_energy_wh"] for r in rows), sum(r["pp_energy_wh"] for r in rows)
+        bq, pq = sum(r["base_score"] for r in rows), sum(r["pp_score"] for r in rows)
+        vb = sum(1 for r in rows if r["base_score"] >= 1.0)
+        vp = sum(1 for r in rows if r["pp_score"] >= 1.0)
+        out[name] = {
+            "n": len(rows), "cost_baseline": bc, "cost_promptprint": pc,
+            "cost_reduction_pct": (1 - pc / bc) * 100 if bc else 0,
+            "energy_reduction_pct": (1 - pe / be) * 100 if be else 0,
+            "quality_retained_pct": pq / bq * 100 if bq else 0,
+            "validated_baseline": vb, "validated_promptprint": vp,
+            "eva_reduction_pct": (1 - (pe / max(1, vp)) / (be / max(1, vb))) * 100 if be else 0,
+            "share_of_baseline_cost_pct": 0.0,
+            "generations_avoided": sum(r["base_generations"] - r["pp_generations"] for r in rows),
+        }
+    total = sum(v["cost_baseline"] for v in out.values()) or 1
+    for v in out.values():
+        v["share_of_baseline_cost_pct"] = v["cost_baseline"] / total * 100
+    return out
+
+
 def latest():
-    return json.load(open(RESULTS)) if os.path.exists(RESULTS) else None
+    if not os.path.exists(RESULTS):
+        return None
+    out = json.load(open(RESULTS))
+    skipped = out.get("summary", {}).get("skipped", 0)
+    out["summary"] = summarize(out["results"])  # recompute so new metrics apply to old runs
+    out["summary"]["skipped"] = skipped
+    return out
 
 
 if __name__ == "__main__":

@@ -2,6 +2,34 @@
 
 PromptPrint reduces estimated energy use, cooling water and CO₂ by routing requests to the smallest capable model and reusing safe answers. It measures inference cost from token usage in live mode. Change one client setting to use the OpenAI-compatible gateway.
 
+> **The greenest inference is the one you never run.** PromptPrint finds the minimum computation that still gives a correct answer, and proves it with a benchmark.
+
+## How a request flows
+
+```
+prompt ─▶ 0. Zero-LLM ──── math, %, unit conversion, text transforms → answered by verified code (0 AI calls, $0)
+        ─▶ 1. Safe cache ── exact + semantic reuse; entity guard ("France" ≠ "Germany"); never personal / time-sensitive / PII
+        ─▶ 2. Router ────── explainable local rules → nano / mini / full (never a big model to decide)
+        ─▶ 3. Generate ──── smallest capable model
+        ─▶ 4. Verify ────── JSON valid? requested function present? code parses? cut off? unsure? → escalate one tier
+        ─▶ 5. Account ───── real token cost + labelled energy / water / CO₂ estimates, per team carbon budget
+```
+
+## What makes it different
+
+| | |
+|---|---|
+| **Zero-LLM execution** | Many "AI" requests don't need AI. Arithmetic, percentages, conversions and text transforms are solved by deterministic code and checked, e.g. `18% of 2,450 → 18 / 100 × 2,450 = 441`. |
+| **Energy per Validated Answer (EVA)** | Energy only counts as saved if the answer is still right: total energy ÷ answers that pass quality checks. |
+| **Quality-aware escalation** | Small models are checked, not trusted. Failures move up a tier, and the failed attempt's cost is counted. |
+| **Honest benchmark** | 46 prompts, "always the largest model" vs PromptPrint, all overhead counted (embeddings, retries, escalations). Results are split into **routine** requests and **hard** design problems (fixed up front), because hard problems should use the large model. |
+| **One-line adoption** | OpenAI-compatible `/v1/chat/completions`, so you only change `base_url`. |
+| **Team carbon budgets, X-Ray, live judge page** | Cap teams that exceed their CO₂ budget, audit an existing prompt log, and let judges try it from their phone. |
+
+Cost is measured from real token usage × published prices. Energy, water and CO₂ are **estimates** (per-tier Wh/1k tokens anchored to Google's published ~0.24 Wh median text prompt, 2025). All assumptions are in `backend/config.py`.
+
+Works with OpenAI (default: `gpt-5.4-nano / gpt-5.4-mini / gpt-5.4`) or any OpenAI-compatible endpoint (e.g. Gemini via `OPENAI_BASE_URL`; see `.env.example`).
+
 ## Run locally
 
 Use Python 3.10+ from the PromptPrint project root.
