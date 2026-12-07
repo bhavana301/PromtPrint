@@ -3,6 +3,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import test_environment  # Initialize shared isolation before application imports.
+
 from calibrated_policy import train, evaluate, recommend
 from calibrated_experiment import synthetic, run
 from shadow_policy import shadow
