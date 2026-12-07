@@ -40,7 +40,7 @@ class ApiBoundary:
         self.app = app
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or not scope["path"].startswith(("/api/", "/v1/")):
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
@@ -53,16 +53,21 @@ class ApiBoundary:
             hostname = None
         local = (request.client and is_loopback(request.client.host)
                  and (hostname == "localhost" or is_loopback(hostname))
-                 and not any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host")))
+                 and not any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto")))
         if ACCESS_TOKEN:
             supplied = request.headers.get("authorization", "").encode()
             allowed = hmac.compare_digest(supplied, f"Bearer {ACCESS_TOKEN}".encode())
         else:
             allowed = local and (origin is None or origin == f"{request.url.scheme}://{host}")
 
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", []).append((b"cache-control", b"no-store"))
+            await send(message)
+
         if not allowed:
             response = JSONResponse({"detail": "API access denied"}, status_code=401 if ACCESS_TOKEN else 403)
-            await response(scope, receive, send)
+            await response(scope, receive, private_send)
             return
 
         if request.method == "POST":
@@ -73,7 +78,7 @@ class ApiBoundary:
                     return
                 chunk = message.get("body", b"")
                 if len(body) + len(chunk) > MAX_BODY_BYTES:
-                    await JSONResponse({"detail": "Request body too large"}, status_code=413)(scope, receive, send)
+                    await JSONResponse({"detail": "Request body too large"}, status_code=413)(scope, receive, private_send)
                     return
                 body.extend(chunk)
                 if not message.get("more_body"):
@@ -91,12 +96,22 @@ class ApiBoundary:
         else:
             downstream_receive = receive
 
-        async def private_send(message):
-            if message["type"] == "http.response.start":
-                message.setdefault("headers", []).append((b"cache-control", b"no-store"))
-            await send(message)
+        started = False
 
-        await self.app(scope, downstream_receive, private_send)
+        async def tracked_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await private_send(message)
+
+        try:
+            await self.app(scope, downstream_receive, tracked_send)
+        except Exception:
+            # The ASGI server logs exceptions that escape the app, including
+            # provider exception details. Keep those out of request logs.
+            if started:
+                raise RuntimeError("Response failed") from None
+            await JSONResponse({"detail": "Request failed"}, status_code=500)(scope, receive, private_send)
 
 
 app.add_middleware(ApiBoundary)
@@ -252,8 +267,3 @@ def chat_completions(body: Completion, x_promptprint_org: str | None = Header(de
 @app.exception_handler(RequestValidationError)
 async def invalid_request(request, exc):
     return JSONResponse({"detail": "Invalid request"}, status_code=422)
-
-
-@app.exception_handler(Exception)
-async def show_error(request, exc):
-    return JSONResponse({"detail": "Request failed"}, status_code=500)

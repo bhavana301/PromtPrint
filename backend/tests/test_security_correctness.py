@@ -30,20 +30,21 @@ class ApiTests(unittest.TestCase):
 
     def test_remote_access_denies_all_sensitive_routes(self):
         remote = TestClient(main.app, base_url="http://localhost", client=("192.0.2.10", 50000))
-        for method, path in [
-            ("GET", "/api/stats"), ("GET", "/api/config"), ("GET", "/api/xray/sample"),
-            ("GET", "/api/benchmark/status"), ("POST", "/api/benchmark/run"),
-            ("POST", "/api/reset"), ("POST", "/api/ask"), ("POST", "/api/xray"),
-            ("GET", "/v1/models"), ("POST", "/v1/chat/completions"),
-        ]:
-            with self.subTest(path=path):
-                self.assertEqual(remote.request(method, path).status_code, 403)
+        for route in main.app.routes:
+            for method in route.methods:
+                with self.subTest(path=route.path, method=method):
+                    res = remote.request(method, route.path, headers={"X-Forwarded-For": "127.0.0.1"})
+                    self.assertEqual(res.status_code, 403)
+        self.assertEqual(remote.get("/%61pi/stats").status_code, 403)
 
     def test_disallows_cross_origin_host_and_forwarded_loopback(self):
         for headers in (
             {"Origin": "https://outside.example"},
             {"Host": "outside.example"},
             {"X-Forwarded-For": "192.0.2.10"},
+            {"Forwarded": "for=127.0.0.1"},
+            {"X-Forwarded-Host": "localhost"},
+            {"X-Forwarded-Proto": "http"},
         ):
             with self.subTest(headers=headers):
                 self.assertEqual(self.client.post("/api/reset", headers=headers).status_code, 403)
@@ -99,9 +100,10 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result.status_code, 422)
         self.assertNotIn("private input", result.text)
         with patch.object(gateway, "handle", side_effect=RuntimeError("private provider detail")):
-            nonraising = TestClient(main.app, base_url="http://localhost", client=("127.0.0.1", 50000),
-                                    raise_server_exceptions=False)
-            self.assertEqual(nonraising.post("/api/ask", json={"prompt": "Hi"}).json(), {"detail": "Request failed"})
+            failed = self.client.post("/api/ask", json={"prompt": "Hi"})
+            self.assertEqual(failed.status_code, 500)
+            self.assertEqual(failed.json(), {"detail": "Request failed"})
+            self.assertEqual(failed.headers["cache-control"], "no-store")
 
     def test_oversize_body_rejected_before_dispatch(self):
         with patch.object(main, "MAX_BODY_BYTES", 8), patch.object(gateway, "handle") as handle:
@@ -168,6 +170,16 @@ class BenchmarkTests(unittest.TestCase):
         source = f"open({marker!r}, 'w').close()"
         self.assertIsNone(benchmark.score({"check": {"type": "pytest"}}, source))
         self.assertFalse(os.path.exists(marker))
+
+    def test_judge_only_scores_valid_structured_output(self):
+        for output, expected in [('{"score": 0.5}', 0.5), ("incorrect", None),
+                                 ('{"score": true}', None), ('{"score": 1.5}', None),
+                                 ("The answer missed 1 requirement.", None)]:
+            with self.subTest(output=output), patch.object(
+                benchmark.llm, "chat", return_value={"text": output, "prompt_tokens": 1, "completion_tokens": 1},
+            ):
+                score, _ = benchmark._judge("prompt", "reference", "candidate")
+                self.assertEqual(score, expected)
 
     def test_unscored_cases_and_zero_validation_are_not_quality_results(self):
         unscored = {"base_score": None, "pp_score": None, "base_energy_wh": 0.6, "pp_energy_wh": 0.2}

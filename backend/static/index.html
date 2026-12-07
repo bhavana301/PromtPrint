@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>PromptPrint: the carbon meter for AI. Same answers, a fraction of the footprint.</title>
+<title>PromptPrint · inference routing demo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"
+  integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
 <style>
   :root{
     --text:#131316; --muted:#5e5f6e; --line:#e5e7eb; --panel:#fff; --surface:#fafafa;
@@ -325,7 +326,7 @@
 
 <section id="impact">
   <div class="row between title-area">
-    <div><h1>Impact</h1><p class="sub">Energy, water and CO₂ are estimates. Cost is measured from token usage in live mode and simulated in mock mode.</p></div>
+    <div><h1>Impact</h1><p class="sub">Energy, water and CO₂ are modeled. Cost estimates use provider-reported tokens in live mode and simulated tokens in mock mode.</p></div>
     <button class="btn ghost" id="reset">Reset demo data</button>
   </div>
   <div class="grid g4 impact-kpis">
@@ -394,8 +395,8 @@
       <h2>Responsible caching</h2>
       <ul class="muted" >
         <li>Only short, single-turn, context-free prompts are cached</li>
-        <li>Never caches time-sensitive, personal, or PII-containing prompts</li>
-        <li>Semantic hits must share entities and numbers (“France” ≠ “Germany”)</li>
+        <li>Heuristics exclude some personal or time-sensitive prompts</li>
+        <li>Semantic reuse is limited to supported capital-question paraphrases</li>
         <li>The demo keeps recent cache entries in memory, grouped by demo label</li>
       </ul>
     </div>
@@ -757,7 +758,7 @@ async function loadStats(){
   updateScale();
 }
 function perRequest(){
-  if (BENCH){ const s = BENCH.summary; return {src:BENCH.mock?'mock benchmark':'measured benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
+  if (BENCH){ const s = BENCH.summary; return {src:BENCH.mock?'mock benchmark':'live benchmark', cost:(s.cost_baseline-s.cost_promptprint)/s.n, wh:s.energy_saved_wh/s.n}; }
   if (LAST_STATS && LAST_STATS.summary.requests){ const s = LAST_STATS.summary; return {src:'live', cost:s.cost_saved/s.requests, wh:s.energy_saved_wh/s.requests}; }
   return null;
 }
@@ -816,7 +817,7 @@ function renderBench(b){
   <div class="grid g2" style="margin-top:24px">
     <div class="card comparison"><h2>Conventional vs PromptPrint</h2><table>
       <thead><tr><th>Metric</th><th class="num">Always-largest</th><th class="num">PromptPrint</th></tr></thead><tbody>
-      ${row('API cost ('+(b.mock?'simulated':'measured')+')', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
+      ${row('API cost ('+(b.mock?'simulated':'token estimate')+')', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
       ${row('Model generations', s.generations_baseline, s.generations_promptprint, true)}
       ${row('Median latency', (s.median_latency_baseline_ms/1000).toFixed(2)+'s', (s.median_latency_promptprint_ms/1000).toFixed(2)+'s', s.median_latency_promptprint_ms < s.median_latency_baseline_ms)}
       ${row('Answer quality', number(s.quality_baseline_pct, 1, '%'), number(s.quality_promptprint_pct, 1, '%'), s.scored > 0 && s.quality_promptprint_pct >= s.quality_baseline_pct)}
@@ -879,7 +880,7 @@ print(r.choices[0].message.content)`;
   const suffix = curl.firstChild.splitText(('curl '+base+'/v1/').length);
   suffix.before(document.createElement('wbr'));
   const a = CFG.assumptions, pr = CFG.pricing;
-  $('#method').innerHTML = `<b>Cost</b> = ${CFG.mock?"simulated":"measured"} token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
+  $('#method').innerHTML = `<b>Cost</b> = ${CFG.mock?"simulated":"provider-reported"} token usage × published price (per 1M in/out): ${Object.entries(pr).map(([t,p])=>`${t} $${p?p[0]:'?'}/$${p?p[1]:'?'}`).join(' · ')}. Routing, embedding and failed-attempt costs are included.<br>
   <b>Energy</b> is an estimate: ${a.wh_per_1k_tokens.nano}/${a.wh_per_1k_tokens.mini}/${a.wh_per_1k_tokens.full} Wh per 1k tokens (nano/mini/full), anchored to Google's published ~0.24 Wh median text prompt (2025). Water ${a.water_l_per_kwh} L/kWh, carbon ${a.carbon_g_per_kwh} g/kWh. Real values vary by hardware, region and cooling — all editable in <code>config.py</code>.<br>
   <b>Impact</b> compares against the same tokens on the largest model. <b>Benchmark Lab</b> runs both systems. Mock mode simulates both.`;
   refreshTicker();

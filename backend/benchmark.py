@@ -8,8 +8,8 @@ import os
 import re
 import statistics
 import threading
-import uuid
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import gateway
@@ -33,8 +33,11 @@ def _judge(prompt, reference, candidate):
     ]
     r = llm.chat(JUDGE_MODEL_TIER, msg, effort="low")
     c = impact.tier_cost(JUDGE_MODEL_TIER, r["prompt_tokens"], r["completion_tokens"])
-    m = re.search(r"([01](?:\.\d+)?)", r["text"])
-    return (float(m.group(1)) if m else 0.5), c
+    try:
+        value = json.loads(r["text"])["score"]
+    except (ValueError, TypeError, KeyError):
+        return None, c
+    return (value if type(value) in (int, float) and value in (0, 0.5, 1) else None), c
 
 
 def score(item, text):
@@ -72,7 +75,7 @@ def _one(item, run_org):
     judge_cost = 0.0
     if item["check"]["type"] == "judge" and not MOCK:
         sp, judge_cost = _judge(item["prompt"], base["text"], pp["answer"])
-        sb = 1.0
+        sb = 1.0 if sp is not None else None
     res.update({"base_score": sb, "pp_score": sp, "judge_cost": judge_cost,
                 "scoring": item["check"]["type"]})
     with _lock:
@@ -176,6 +179,7 @@ def _run_workload(workers: int) -> dict:
         json.dump(out, file, indent=1)
     os.replace(temp, RESULTS)
     return out
+
 
 def quality_summary(rows):
     scored = [r for r in rows if r["base_score"] is not None and r["pp_score"] is not None]
