@@ -3,7 +3,7 @@ name: Regression tests
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, portfolio/promptprint-security-correctness]
 
 permissions:
   contents: read
