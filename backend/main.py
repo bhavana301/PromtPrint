@@ -293,6 +293,8 @@ def chat_completions(body: Completion, x_promptprint_org: str | None = Header(de
             "energy_wh": r["energy_wh"], "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
             "saved_pct": round(r["saved_pct"], 1), "reasons": r["reasons"]}
     meta["mock"] = MOCK
+    if r.get("shadow_policy") is not None:
+        meta["shadow_policy"] = r["shadow_policy"]
     pt = r["prompt_tokens"] if r["source"] == "model" else 0
     ct = r["completion_tokens"] if r["source"] == "model" else 0
     headers = {"X-PromptPrint-Route": meta["route"], "X-PromptPrint-Saved-Pct": str(meta["saved_pct"]),

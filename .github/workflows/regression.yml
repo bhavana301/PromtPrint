@@ -34,10 +34,13 @@ jobs:
 
       - run: python policy_experiment.py collect --output data/ci-observations.json
       - run: python policy_experiment.py train --input data/ci-observations.json --output data/ci-policy.json --report data/ci-report.json
+      - run: python calibrated_experiment.py --synthetic
       - uses: actions/upload-artifact@v4
         with:
           name: mock-routing-experiment
-          path: backend/data/ci-report.json
+          path: |
+            backend/data/ci-report.json
+            backend/data/calibrated-report.json
           retention-days: 14
 
   container-smoke:

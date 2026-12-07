@@ -8,12 +8,7 @@ from unittest.mock import patch
 import numpy as np
 from fastapi.testclient import TestClient
 
-# Load settings only after selecting an isolated database and disabling live calls.
-storage = tempfile.TemporaryDirectory()
-os.environ.update(
-    PROMPTPRINT_MOCK="1", OPENAI_API_KEY="", PROMPTPRINT_ACCESS_TOKEN="",
-    DB_PATH=os.path.join(storage.name, "test.db"),
-)
+from test_environment import storage
 
 import benchmark
 import cache

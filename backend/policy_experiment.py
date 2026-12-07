@@ -17,13 +17,10 @@ import quality
 import zerollm
 from config import MOCK, MODELS, PRICING, REASONING_EFFORT, TIERS
 from policy import bucket, evaluate, fit
+from calibrated_policy import features
+from shadow_policy import fingerprint
 from router import HIGH_STAKES, route
 import re
-
-
-def fingerprint():
-    return {"mock": MOCK, "models": MODELS, "effort": REASONING_EFFORT,
-            "prices": {t: list(PRICING[MODELS[t]]) for t in TIERS}}
 
 
 def split_group(group):
@@ -31,7 +28,7 @@ def split_group(group):
     return "test" if int(hashlib.sha256(("promptprint-v1:"+group).encode()).hexdigest(), 16) % 3 == 0 else "train"
 
 
-def collect(items):
+def collect(items, *, grouped=False):
     rows, exclusions = [], {}
     def skip(reason):
         exclusions[reason] = exclusions.get(reason, 0) + 1
@@ -62,8 +59,10 @@ def collect(items):
             skip("provider_failure"); continue
         if any(c["score"] is None for c in candidates.values()):
             skip("unscored"); continue
-        rows.append({"id": item["id"], "group": item["category"], "split": split_group(item["category"]),
-                     "bucket": bucket(r), "heuristic": r["tier"], "candidates": candidates})
+        group = item["group"] if grouped else item["category"]
+        split = item["split"] if grouped else split_group(group)
+        rows.append({"id": item["id"], "group": group, "split": split,
+                     "bucket": bucket(r), "heuristic": r["tier"], "features": features(prompt, r), "candidates": candidates})
     return {"schema": 1, "fingerprint": fingerprint(), "exclusions": exclusions, "rows": rows}
 
 
@@ -99,6 +98,7 @@ def main():
     c = sub.add_parser("collect")
     c.add_argument("--output", default="data/policy-observations.json")
     c.add_argument("--live", action="store_true", help="Explicitly allow paid provider calls")
+    c.add_argument("--workload", type=Path, help="Custom labeled workload with group and split fields")
     t = sub.add_parser("train")
     t.add_argument("--input", default="data/policy-observations.json")
     t.add_argument("--output", default="data/routing-policy.json")
@@ -111,8 +111,17 @@ def main():
             p.error("Set PROMPTPRINT_MOCK=1 or explicitly pass --live")
         if args.live and MOCK:
             p.error("Live collection requested but mock mode is enabled")
-        items = json.loads(Path(__file__).with_name("prompts.json").read_text())
-        data = collect(items)
+        items = json.loads((args.workload or Path(__file__).with_name("prompts.json")).read_text())
+        if args.workload:
+            groups = {}
+            ids = set()
+            for item in items:
+                if item["id"] in ids or item["split"] not in ("train", "calibration", "test") or groups.setdefault(item["group"], item["split"]) != item["split"]:
+                    p.error("Duplicate IDs or invalid/overlapping workload splits")
+                ids.add(item["id"])
+        data = collect(items, grouped=bool(args.workload))
+        if args.workload:
+            data["source"] = "provider_mock" if MOCK else "provider_live"
         save(args.output, data)
         print(json.dumps({"paired_prompts": len(data["rows"]), "exclusions": data["exclusions"]}, indent=2))
     else:

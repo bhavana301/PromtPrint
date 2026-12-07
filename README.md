@@ -48,6 +48,18 @@ flowchart TD
 
 The [offline routing optimizer](docs/routing-policy.md) minimizes empirical cascade cost subject to a proxy-quality confidence threshold and minimum sample support. Paired per-tier observations enable held-out comparisons with heuristic routing and an always-full baseline. Under-supported routes abstain rather than forcing a downgrade.
 
+### Request-level learned routing
+
+The [calibrated routing experiment](docs/calibrated-routing.md) fits a regularized logistic model for each possible cascade start, estimates empirical reliability on separate calibration families, and chooses a cost/latency/energy-weighted recommendation only when confidence and support thresholds are met. Optional shadow mode exposes recommendations without changing execution or incurring extra provider calls.
+
+```sh
+cd backend
+python calibrated_experiment.py --synthetic
+PROMPTPRINT_MOCK=1 PROMPTPRINT_SHADOW_POLICY=data/calibrated-policy.json uvicorn main:app --host 127.0.0.1 --no-proxy-headers --no-access-log
+```
+
+The seeded 1,080-observation synthetic workload validates the policy mechanism; it does not measure provider quality or savings.
+
 ## Deploy the gateway
 
 Run the containerized service with persistent storage, authenticated browser and API access, readiness checks and bounded interactive inference concurrency.
