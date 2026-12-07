@@ -1,5 +1,4 @@
 """SQLite storage for the request log and the response cache."""
-import json
 import os
 import sqlite3
 import threading
@@ -11,9 +10,11 @@ import impact
 from config import DB_PATH
 
 _lock = threading.Lock()
-os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
 _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
 _conn.row_factory = sqlite3.Row
+_conn.execute("PRAGMA temp_store = MEMORY")
+CACHE_LIMIT = 1024
 
 with _lock:
     _conn.executescript("""
@@ -25,12 +26,12 @@ with _lock:
         energy_wh REAL, baseline_energy_wh REAL,
         latency_ms INTEGER, escalated INTEGER, generations INTEGER, reasons TEXT
     );
-    CREATE TABLE IF NOT EXISTS cache (
+    CREATE TEMP TABLE cache (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         ts REAL, namespace TEXT, norm_key TEXT, prompt TEXT, answer TEXT,
         tier TEXT, prompt_tokens INTEGER, completion_tokens INTEGER, vector BLOB
     );
-    CREATE INDEX IF NOT EXISTS idx_cache_key ON cache(namespace, norm_key);
+    CREATE INDEX temp.idx_cache_key ON cache(namespace, norm_key);
     """)
     if "budget_capped" not in {r["name"] for r in _conn.execute("PRAGMA table_info(requests)")}:
         _conn.execute("ALTER TABLE requests ADD COLUMN budget_capped INTEGER NOT NULL DEFAULT 0")
@@ -48,7 +49,7 @@ def log_request(row: dict) -> None:
     cols = ["ts", "org", "prompt", "source", "tier", "model", "prompt_tokens", "completion_tokens",
             "cost", "overhead_cost", "baseline_cost", "energy_wh", "baseline_energy_wh",
             "latency_ms", "escalated", "generations", "reasons", "budget_capped"]
-    row = {"budget_capped": 0, **row, "ts": time.time(), "reasons": json.dumps(row.get("reasons", []))}
+    row = {"budget_capped": 0, **row, "ts": time.time(), "prompt": "", "reasons": "[]"}
     with _lock:
         _conn.execute(f"INSERT INTO requests ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                       [row.get(c) for c in cols])
@@ -70,6 +71,7 @@ def cache_put(namespace, norm_key, prompt, answer, tier, ptok, ctok, vector):
         _conn.execute("INSERT INTO cache (ts,namespace,norm_key,prompt,answer,tier,prompt_tokens,completion_tokens,vector)"
                       " VALUES (?,?,?,?,?,?,?,?,?)",
                       (time.time(), namespace, norm_key, prompt, answer, tier, ptok, ctok, blob))
+        _conn.execute("DELETE FROM cache WHERE id <= last_insert_rowid() - ?", (CACHE_LIMIT,))
         _conn.commit()
 
 
@@ -98,4 +100,7 @@ def reset(org: str | None = None):
         else:
             _conn.execute("DELETE FROM requests")
             _conn.execute("DELETE FROM cache")
+            # Legacy versions stored prompt and answer text in a persistent cache.
+            if _conn.execute("SELECT 1 FROM main.sqlite_master WHERE type='table' AND name='cache'").fetchone():
+                _conn.execute("DELETE FROM main.cache")
         _conn.commit()

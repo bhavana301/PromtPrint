@@ -1,70 +1,92 @@
 """Zero-LLM execution: the greenest inference is the one you never run.
 
 Some prompts don't need a language model at all. Arithmetic, percentages, unit conversions
-and simple text transforms are answered here by deterministic code: exact, instant, $0,
-and verified. Anything we are not certain about falls through to the normal pipeline.
+and simple text transforms are answered here by deterministic code without provider calls.
+Unsupported requests fall through to the normal pipeline.
 """
 import ast
-import math
 import operator
 import re
+from decimal import Decimal, Underflow, localcontext
 
 _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
         ast.Pow: operator.pow, ast.Mod: operator.mod, ast.FloorDiv: operator.floordiv,
         ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
-def _safe_eval(expr: str) -> float:
+def _safe_eval(expr: str) -> Decimal:
     """Evaluate + - * / ** % ( ) on numbers only. Anything else raises."""
+    def bounded(value):
+        if not value.is_finite() or abs(value) > Decimal("1e100"):
+            raise ValueError("numeric result outside supported range")
+        return value
+
     def ev(n):
         if isinstance(n, ast.Expression):
             return ev(n.body)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
-            return n.value
+            return bounded(_num(ast.get_source_segment(expr, n)))
         if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
             left, right = ev(n.left), ev(n.right)
-            if isinstance(n.op, ast.Pow) and abs(right) > 100:
-                raise ValueError("exponent too large")
-            return _OPS[type(n.op)](left, right)
+            if isinstance(n.op, ast.Pow):
+                if abs(right) > 100:
+                    raise ValueError("exponent too large")
+                if not left and not right:
+                    return Decimal(1)
+            if isinstance(n.op, (ast.FloorDiv, ast.Mod)):
+                # Decimal truncates toward zero. Keep the original Python floor semantics.
+                quotient, remainder = divmod(left, right)
+                if remainder and left.is_signed() != right.is_signed():
+                    quotient -= 1
+                    remainder += right
+                return bounded(quotient if isinstance(n.op, ast.FloorDiv) else remainder)
+            return bounded(_OPS[type(n.op)](left, right))
         if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
             return _OPS[type(n.op)](ev(n.operand))
         raise ValueError("unsupported expression")
-    return ev(ast.parse(expr, mode="eval"))
+    tree = ast.parse(expr, mode="eval")
+    if not any(isinstance(node, ast.BinOp) for node in ast.walk(tree)):
+        raise ValueError("a bare number is not a calculation")
+    return ev(tree)
 
 
-def _fmt(x: float) -> str:
-    if isinstance(x, float) and x.is_integer():
-        x = int(x)
-    if isinstance(x, int):
-        return f"{x:,}"
-    return f"{x:,.4f}".rstrip("0").rstrip(".")
+def _fmt(value: Decimal) -> str:
+    if not value:
+        return "0"
+    if value == value.to_integral_value():
+        return f"{int(value):,}"
+    # Round once, for display. Use scientific notation for very small values.
+    with localcontext() as context:
+        context.prec = max(16, value.adjusted() + 17)
+        rounded = value.normalize()
+    return format(rounded, "e" if rounded.adjusted() < -6 else ",f")
 
 
-def _num(s: str) -> float:
-    return float(s.replace(",", ""))
+def _num(text: str) -> Decimal:
+    return Decimal(text.replace(",", ""))
 
 
-NUM = r"-?\d[\d,]*(?:\.\d+)?"
+NUM = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 
 # (from-unit aliases, to-unit aliases, function, pretty from, pretty to)
 _UNITS = [
-    (r"km|kilomet(?:er|re)s?", r"mi|miles?", lambda v: v * 0.621371, "km", "miles"),
-    (r"mi|miles?", r"km|kilomet(?:er|re)s?", lambda v: v / 0.621371, "miles", "km"),
-    (r"kg|kilograms?|kilos?", r"lbs?|pounds?", lambda v: v * 2.20462, "kg", "lb"),
-    (r"lbs?|pounds?", r"kg|kilograms?|kilos?", lambda v: v / 2.20462, "lb", "kg"),
+    (r"km|kilomet(?:er|re)s?", r"mi|miles?", lambda v: v / Decimal("1.609344"), "km", "miles"),
+    (r"mi|miles?", r"km|kilomet(?:er|re)s?", lambda v: v * Decimal("1.609344"), "miles", "km"),
+    (r"kg|kilograms?|kilos?", r"lbs?|pounds?", lambda v: v / Decimal("0.45359237"), "kg", "lb"),
+    (r"lbs?|pounds?", r"kg|kilograms?|kilos?", lambda v: v * Decimal("0.45359237"), "lb", "kg"),
     (r"°?\s?c|celsius|degrees? c(?:elsius)?", r"°?\s?f|fahrenheit", lambda v: v * 9 / 5 + 32, "°C", "°F"),
     (r"°?\s?f|fahrenheit|degrees? f(?:ahrenheit)?", r"°?\s?c|celsius", lambda v: (v - 32) * 5 / 9, "°F", "°C"),
-    (r"m|met(?:er|re)s?", r"ft|feet|foot", lambda v: v * 3.28084, "m", "ft"),
-    (r"ft|feet|foot", r"m|met(?:er|re)s?", lambda v: v / 3.28084, "ft", "m"),
-    (r"cm|centimet(?:er|re)s?", r"in|inch(?:es)?", lambda v: v / 2.54, "cm", "in"),
-    (r"in|inch(?:es)?", r"cm|centimet(?:er|re)s?", lambda v: v * 2.54, "in", "cm"),
-    (r"l|lit(?:er|re)s?", r"gal|gallons?", lambda v: v * 0.264172, "L", "US gal"),
-    (r"gal|gallons?", r"l|lit(?:er|re)s?", lambda v: v / 0.264172, "US gal", "L"),
+    (r"m|met(?:er|re)s?", r"ft|feet|foot", lambda v: v / Decimal("0.3048"), "m", "ft"),
+    (r"ft|feet|foot", r"m|met(?:er|re)s?", lambda v: v * Decimal("0.3048"), "ft", "m"),
+    (r"cm|centimet(?:er|re)s?", r"in|inch(?:es)?", lambda v: v / Decimal("2.54"), "cm", "in"),
+    (r"in|inch(?:es)?", r"cm|centimet(?:er|re)s?", lambda v: v * Decimal("2.54"), "in", "cm"),
+    (r"l|lit(?:er|re)s?", r"gal|gallons?", lambda v: v / Decimal("3.785411784"), "L", "US gal"),
+    (r"gal|gallons?", r"l|lit(?:er|re)s?", lambda v: v * Decimal("3.785411784"), "US gal", "L"),
 ]
 
 
 def _percent(p):
-    m = re.search(rf"(?:what\s+is\s+|what's\s+|calculate\s+|compute\s+)?({NUM})\s*%\s*of\s*\$?({NUM})", p)
+    m = re.fullmatch(rf"(?:what\s+is\s+|what's\s+|calculate\s+|compute\s+)?({NUM})\s*%\s*of\s*\$?({NUM})\??", p)
     if m:
         a, b = _num(m.group(1)), _num(m.group(2))
         val = a / 100 * b
@@ -77,8 +99,9 @@ def _arith(p):
     if not m:
         return None
     raw = m.group(1).strip()
-    if not re.search(r"\d\s*[\+\-\*/x×÷\^%]\s*\(?\s*\d", raw):
-        return None  # a bare number is not a calculation
+    if any("," in token and not re.fullmatch(NUM, token)
+           for token in re.findall(r"[\d.,]+", raw)):
+        return None
     expr = (raw.replace(",", "").replace("×", "*").replace("x", "*").replace("÷", "/").replace("^", "**"))
     try:
         val = _safe_eval(expr)
@@ -88,23 +111,23 @@ def _arith(p):
 
 
 def _sqrt(p):
-    m = re.search(rf"(?:square\s+root\s+of|sqrt\s*\(?)\s*({NUM})\)?", p)
+    m = re.fullmatch(rf"(?:what is (?:the )?)?(?:square\s+root\s+of|sqrt\s*\(?)\s*({NUM})\)?\??", p)
     if m:
         v = _num(m.group(1))
         if v < 0:
             return None
-        r = math.sqrt(v)
-        return _fmt(round(r, 6)), f"√{_fmt(v)}", f"√{_fmt(v)} = {_fmt(round(r, 6))}"
+        result = _fmt(v.sqrt())
+        return result, f"√{_fmt(v)}", f"√{_fmt(v)} = {result}"
     return None
 
 
 def _convert(p):
     for frm, to, fn, pf, pt in _UNITS:
-        m = re.search(rf"(?:convert\s+)?({NUM})\s*(?:{frm})\s+(?:to|in|into)\s+(?:{to})\b", p)
+        m = re.fullmatch(rf"(?:convert\s+)?({NUM})\s*(?:{frm})\s+(?:to|in|into)\s+(?:{to})\??", p)
         if m:
             v = _num(m.group(1))
-            out = fn(v)
-            return f"{_fmt(round(out, 2))} {pt}", f"{_fmt(v)} {pf} → {pt}", f"{_fmt(v)} {pf} = {_fmt(round(out, 4))} {pt}"
+            result = f"{_fmt(fn(v))} {pt}"
+            return result, f"{_fmt(v)} {pf} → {pt}", f"{_fmt(v)} {pf} = {result}"
     return None
 
 
@@ -124,7 +147,7 @@ def _text(prompt):
     if m:
         body = m.group(1).strip().strip("\"'")
         return body[::-1], "string reverse", "text[::-1]"
-    m = re.match(rf"^\s*sort\s+(?:these\s+)?numbers\s*(ascending|descending)?\s*:?\s*((?:{NUM}[\s,;]*)+)$", prompt, re.I)
+    m = re.match(rf"^\s*sort\s+(?:these\s+)?numbers\s*(ascending|descending)?\s*:?\s*({NUM}(?:[\s,;]+{NUM})*)$", prompt, re.I)
     if m:
         nums = [_num(x) for x in re.findall(NUM, m.group(2))]
         nums.sort(reverse=(m.group(1) or "").lower() == "descending")
@@ -140,7 +163,11 @@ def solve(prompt: str):
     for kind, fn, arg in (("percentage", _percent, p), ("unit conversion", _convert, p),
                           ("square root", _sqrt, p), ("arithmetic", _arith, p), ("text transform", _text, prompt)):
         try:
-            out = fn(arg)
+            with localcontext() as context:
+                # Leave working precision above the maximum prompt length.
+                context.prec = 320
+                context.traps[Underflow] = True
+                out = fn(arg)
         except Exception:
             out = None
         if out:

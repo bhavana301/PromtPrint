@@ -1,95 +1,109 @@
-# PromptPrint: the carbon meter for AI. Same answers, a fraction of the footprint.
+# PromptPrint — Quality-Aware LLM Inference Gateway
 
-PromptPrint reduces estimated energy use, cooling water and CO₂ by routing requests to the smallest capable model and reusing safe answers. It measures inference cost from token usage in live mode. Change one client setting to use the OpenAI-compatible gateway.
+A request to calculate 18% of 2,450 should not consume an inference budget. A distributed-systems design question should not be treated like a spelling correction. PromptPrint explores the engineering decisions between these extremes: when to execute locally, when to reuse a response, which model to invoke, and when a failed quality check warrants a more expensive attempt.
 
-> **The greenest inference is the one you never run.** PromptPrint finds the minimum computation that still gives a correct answer, and proves it with a benchmark.
+Built during the OpenAI Collective at NYU hackathon, December 2026.
 
-## How a request flows
+**Deterministic execution · Safety-gated caching · Adaptive model routing · Quality-aware escalation · Inference observability**
 
+| Capability | Implementation |
+| --- | --- |
+| Zero-provider execution | Decimal arithmetic and supported deterministic text operations |
+| Response reuse | Bounded in-memory exact cache and restricted semantic paraphrase matching |
+| Model selection | Three-tier heuristic router, optional lightweight classifier |
+| Quality control | Task-specific output checks and bounded escalation |
+| API integration | OpenAI-shaped chat completions endpoint |
+| Evaluation | Paired 46-prompt benchmark against an always-largest-model baseline |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Client request] --> B[Gateway access checks]
+    B --> C{Supported deterministic operation?}
+    C -->|Yes| D[Local execution]
+    C -->|No| E{Eligible cache hit?}
+    E -->|Yes| F[Reuse cached response]
+    E -->|No| G[Select model tier]
+    G --> H[Provider inference]
+    H --> I{Task-specific quality check}
+    I -->|Fail and higher tier allowed| J[Escalate]
+    J --> H
+    I -->|Pass or tier limit reached| K[Return response and quality status]
+    D --> L[Usage and route accounting]
+    F --> L
+    K --> L
+    L --> M[Dashboard and benchmark reports]
 ```
-prompt ─▶ 0. Zero-LLM ──── math, %, unit conversion, text transforms → answered by verified code (0 AI calls, $0)
-        ─▶ 1. Safe cache ── exact + semantic reuse; entity guard ("France" ≠ "Germany"); never personal / time-sensitive / PII
-        ─▶ 2. Router ────── explainable local rules → nano / mini / full (never a big model to decide)
-        ─▶ 3. Generate ──── smallest capable model
-        ─▶ 4. Verify ────── JSON valid? requested function present? code parses? cut off? unsure? → escalate one tier
-        ─▶ 5. Account ───── real token cost + labelled energy / water / CO₂ estimates, per team carbon budget
-```
 
-## What makes it different
+## Engineering decisions
 
-| | |
-|---|---|
-| **Zero-LLM execution** | Many "AI" requests don't need AI. Arithmetic, percentages, conversions and text transforms are solved by deterministic code and checked, e.g. `18% of 2,450 → 18 / 100 × 2,450 = 441`. |
-| **Energy per Validated Answer (EVA)** | Energy only counts as saved if the answer is still right: total energy ÷ answers that pass quality checks. |
-| **Quality-aware escalation** | Small models are checked, not trusted. Failures move up a tier, and the failed attempt's cost is counted. |
-| **Honest benchmark** | 46 prompts, "always the largest model" vs PromptPrint, all overhead counted (embeddings, retries, escalations). Results are split into **routine** requests and **hard** design problems (fixed up front), because hard problems should use the large model. |
-| **One-line adoption** | OpenAI-compatible `/v1/chat/completions`, so you only change `base_url`. |
-| **Team carbon budgets, X-Ray, live judge page** | Cap teams that exceed their CO₂ budget, audit an existing prompt log, and let judges try it from their phone. |
+- **Avoid unnecessary inference:** A supported single-purpose operation can bypass the provider entirely. Decimal arithmetic preserves small nonzero results and avoids binary floating-point artifacts.
+- **Constrain semantic reuse:** Embedding similarity is not proof of equivalent meaning. Semantic reuse is restricted to approved capital-question paraphrases with identical subjects; other eligible requests use exact matching.
+- **Account for unsuccessful work:** Failed generations and classifier or embedding costs are included in the applicable cost accounting. A final failed quality check remains visible instead of silently becoming a successful result.
+- **Separate quality checks from proof of correctness:** JSON validity and other task-specific checks can identify some failures; they cannot establish semantic correctness for arbitrary answers.
+- **Separate measurement from modeling:** Live provider token usage supports API-cost estimates. Energy, water and emissions are modeled using configurable assumptions, not direct physical measurements.
 
-Cost is measured from real token usage × published prices. Energy, water and CO₂ are **estimates** (per-tier Wh/1k tokens anchored to Google's published ~0.24 Wh median text prompt, 2025). All assumptions are in `backend/config.py`.
+## Learning routing policies from outcomes
 
-Works with OpenAI (default: `gpt-5.4-nano / gpt-5.4-mini / gpt-5.4`) or any OpenAI-compatible endpoint (e.g. Gemini via `OPENAI_BASE_URL`; see `.env.example`).
+The [offline routing optimizer](docs/routing-policy.md) minimizes empirical cascade cost subject to a proxy-quality confidence threshold and minimum sample support. Paired per-tier observations enable held-out comparisons with heuristic routing and an always-full baseline. Under-supported routes abstain rather than forcing a downgrade.
 
-## Run locally
+## Run without a provider key
 
-Use Python 3.10+ from the PromptPrint project root.
+Use Python 3.10 or newer. From a clean checkout:
 
-```bash
+```sh
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
-PROMPTPRINT_MOCK=1 uvicorn main:app --port 8000
+python -m pip install -r requirements.txt
+PROMPTPRINT_MOCK=1 PROMPTPRINT_ACCESS_TOKEN= DB_PATH=./data/mock.db \
+  uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers --no-access-log
 ```
 
-Open [the dashboard](http://localhost:8000). **MOCK MODE** runs without a key. Answers and token counts are simulated. Chart.js, QRCode.js and fonts load from CDNs.
+Open [the local dashboard](http://127.0.0.1:8000). Try `18% of 2,450` to see the deterministic route return `441` with zero provider calls. Try the same spelling prompt twice to exercise exact reuse. The local chat is at `/live`. The Impact tab shows request metrics, and X-Ray can analyze a built-in 300-row synthetic log. Charts and fonts use CDN assets.
 
-For live mode, copy `.env.example` to `.env` in `backend/`, set `OPENAI_API_KEY`, and start with `uvicorn main:app --port 8000` with the mock override unset. Check the **LIVE** badge and the model names and prices in `config.py`. Use a fresh database when switching modes, for example `DB_PATH=./data/live.db uvicorn main:app --port 8000`, so mock answers and budgets stay out of live traffic.
+For an HTTP smoke check:
 
-## Hackathon demo
-
-1. **X-Ray** → **X-Ray a sample company log**. Show which prompts needed Full, which could use smaller models and which were safe repeats. Upload a CSV to analyse your own log. The browser parses the file and sends rows to the gateway for local analysis. X-Ray neither generates answers nor writes to the request log.
-2. **Integrate** → change the OpenAI client's `base_url` to `http://localhost:8000/v1`. Try `python demo_client.py` from the project root using the activated environment. In Playground, compare spelling and system design, then ask about France twice with different wording and switch to Germany.
-3. **Impact** → start with an empty demo log for the full green → amber → red progression. **Reset demo data** clears the entire request log and cache. In a second terminal, from the project root, run `backend/.venv/bin/python backend/demo_traffic.py` or from `backend/` run `.venv/bin/python demo_traffic.py`. Watch the 40 requests arrive. At 80% a team gets a warning. At 100% subsequent requests can use at most Mini, including retries. Look for red **budget cap** pills on affected requests.
-4. **Judges** → use the tunnel instructions below. Scan the QR code and send a prompt. Look for the judge's name in Recent requests, refreshed every 1.2 seconds.
-5. **Benchmark Lab** → run both paths and read the estimated energy reduction, measured live cost reduction, generations avoided and quality retained. Use a completed live run for the pitch. Mock results are rehearsal data.
-
-## Log and budget details
-
-`GET /api/xray/sample` analyses a deterministic 300-row log. `POST /api/xray` accepts `{"rows":[{"prompt":"Correct the spelling: accomodation","model":"gpt-5"}]}`. CSV headers use the same fields. Only `prompt` is required. Missing `model` defaults to Full, `input_tokens` to character count divided by four rounded down, and `output_tokens` to 250. Repeats must pass cache safety checks within the same `org`. For logs above 2,000 rows, X-Ray samples 2,000 routes and scales footprint totals. The mix and top offenders reflect the sample. Projected savings assume the same tokens on the smaller route and zero generation for a safe repeat.
-
-The gateway reads `X-PromptPrint-Org`. Engineering has 0.10 g estimated CO₂, marketing and support each have 0.05 g. Budgets accumulate over the request log. Other names, including `demo` and `live:` guests, have no cap. The response header `X-PromptPrint-Budget` and `promptprint.budget` show the pre-request state (`none`, `ok`, `warn`, `over`). Streaming includes metadata in the final JSON chunk. `/api/stats` includes request counts, estimated emissions and capped counts per org.
-
-## How it works
-
-```
-request → cache safety → exact cache → semantic cache (embeddings + entity check)
-        → router (local rules, explainable) → generate on nano/mini/full
-        → quality check (JSON valid? code present? cut off? unsure?) → escalate one tier if failed
-        → store safe answers → log energy/water/CO₂ estimates + token cost
+```sh
+curl --fail --silent http://127.0.0.1:8000/api/config
+curl --fail --silent http://127.0.0.1:8000/api/ask \
+  -H 'Content-Type: application/json' -d '{"prompt":"18% of 2,450"}'
 ```
 
-| File | What it does |
-|---|---|
-| `router.py` | Scores prompts with local rules → nano / mini / full, with human-readable reasons. Never calls a big model to decide. |
-| `cache.py` | Exact + semantic cache. Refuses personal, time-sensitive, PII, multi-turn prompts. Semantic hits must share entities/numbers (France ≠ Germany). Namespaced per org. |
-| `quality.py` | Deterministic answer checks that trigger escalation. |
-| `gateway.py` | The pipeline. Counts routing, embedding and failed-attempt cost as overhead. |
-| `impact.py` / `config.py` | Pricing, energy/water/carbon assumptions (all editable). |
-| `benchmark.py` + `prompts.json` | Conventional (always-largest, no cache) vs PromptPrint. Quality via exact checks, unit tests (code), and a judge model (open-ended). |
-| `main.py` | UI, `/api/*`, and `/v1/chat/completions` (OpenAI-compatible, supports `stream`). |
+Run the tests from `backend/` with `python -m unittest discover -s tests -v`. They force mock mode and use a temporary SQLite database.
 
-## Reading the numbers
+## Request path
 
-- **Energy, water and CO₂ are estimates**: per-tier Wh/1k tokens anchored to Google's published ~0.24 Wh median text prompt (2025), 1.1 L/kWh water, 370 gCO₂/kWh. Real values depend on hardware, region and cooling. **Live cost is measured** from token usage × configured pricing.
-- The live dashboard compares against “the same tokens on the largest model”. The Benchmark Lab runs both systems for real.
-- The judge model scores open-ended answers relative to the large model's answer. Its cost is reported, not hidden.
-- Code-test scoring runs model-written code locally in a subprocess with a 10s timeout. Fine for a hackathon, not for production.
+1. [Deterministic handlers](backend/zerollm.py) recognize supported single-purpose calculations and text transforms. Unsupported requests continue to the rest of the pipeline.
+2. The [cache](backend/cache.py) checks eligible, context-free prompts for exact reuse. The embedding lookup is limited to supported capital-question paraphrases. Cache entries are bounded and held in process memory.
+3. The [router](backend/router.py) selects nano, mini or full using heuristics, with an optional model classifier. The [gateway](backend/gateway.py) checks answer properties such as JSON validity and can escalate a failed check to a higher tier. These checks cover specific properties of the answer.
+4. The [FastAPI service](backend/main.py) returns an answer and route metadata. SQLite stores request metrics. The OpenAI-shaped `/v1/chat/completions` endpoint supports bounded text messages. Its SSE option sends the completed response in SSE format.
 
-## Judges on phones
+## Evaluation and verified results
 
-A phone's localhost points to the phone. Start the server, then run
-`cloudflared tunnel --url http://localhost:8000` or `ngrok http 8000`.
-Open `http://localhost:8000/?public=https://<tunnel-url>` with the actual public hostname.
-Select **Impact**. The QR code opens the public `/live` page. Names and prompts appear in Recent requests.
-The tunnel exposes the demo server, including its log and reset endpoint. Use demo data and close the tunnel after judging.
+Run the Benchmark Lab in the UI or use the CLI from `backend/`:
+
+```sh
+PROMPTPRINT_MOCK=1 DB_PATH=./data/mock.db python benchmark.py
+```
+
+Both paths receive the same checked-in workload. Repeat cases follow the first pass to exercise cache reuse. Reports give completion and scoring counts and separate routine and hard cases. Text and JSON checks are task-specific proxies. Generated code is unscored and never executed. Open-ended prompts are unscored in mock mode. In live mode, valid judge responses rate a candidate relative to the baseline answer, which serves as the reference. The judge cost is separate. Estimated energy per validated answer uses paired scored cases and is undefined when no scored answer passes on that side.
+
+**Verified in mock mode:** The full workload completed 46 prompts, with 30 scored, 16 unscored, and zero skipped. Mock answers, usage, and cost are simulated. This is a check of the workload and reporting paths. Live performance has yet to be verified.
+
+In live mode the app estimates API cost from provider-reported token usage and configured prices. The result is an estimate of observable charges, with incomplete visibility into retries and provider billing. Energy, water, and CO₂ come from configurable per-tier assumptions in [config.py](backend/config.py). They are model outputs with no direct hardware or environmental measurements. The Impact tab uses a same-token full-tier counterfactual. The benchmark runs both paths for the fixture workload. The demo's estimated CO₂ threshold caps the allowed model tier for a group once reached.
+
+For optional live use, set `OPENAI_API_KEY` locally. Review the model names, embedding support and prices in `backend/.env.example` and `backend/config.py`. Start the same server with `PROMPTPRINT_MOCK` unset and a fresh `DB_PATH`, such as `./data/live.db`. Provider compatibility and billing depend on the endpoint and models selected.
+
+## Access and data
+
+The default service accepts a direct loopback connection and requires a same-origin browser request when an Origin is present. Use the launch flags above to disable forwarding-header trust and request URL logging. Keep the default local demo off tunnels and reverse proxies.
+
+Setting `PROMPTPRINT_ACCESS_TOKEN` requires `Authorization: Bearer <token>` for every HTTP route, including the operations and API docs. This mode supports trusted API clients over a TLS-protected connection. All token holders share operator privileges. The bundled dashboard targets direct local use. Tenant isolation, rate limiting, and multi-worker administration are outside this demo's scope.
+
+New SQLite log entries contain request metrics and caller-supplied group labels. Use nonpersonal labels. Prompt text and routing explanations are omitted from log rows and stats. Eligible responses and prompts can be retained temporarily in the in-memory cache. X-Ray uploads are processed within the request. In live mode the configured provider receives the prompts needed for inference. Benchmark files can contain responses to the checked-in workload. Use a fresh database for this release and handle legacy databases and backups as sensitive files. Reset deletes request and cache rows from the active database. It does not erase backups or benchmark reports.
+
+## Contributions
+
+Bhavana Peruri started the gateway, routing, cache, and benchmark. Praneeth Kadem contributed the dashboard, X-Ray, budget and judge workflows. See the commit history for individual changes.

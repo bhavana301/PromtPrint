@@ -24,7 +24,7 @@ def analyse(rows):
     for i, row in enumerate(rows):
         prompt = row["prompt"]
         # Keep the full history for repeats even when only sampling routes.
-        key = (row.get("org") or "", cache.normalize(prompt))
+        key = (row.get("org") or "", cache.key(prompt))
         safe, _ = cache.cacheable(prompt, [{"role": "user", "content": prompt}])
         repeat = safe and key in seen
         if safe:

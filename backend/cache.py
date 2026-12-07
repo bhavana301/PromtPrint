@@ -3,9 +3,8 @@
 Guards (a wrong cached answer is worse than no savings):
   * only short, context-free, single-turn prompts are cacheable
   * no time-sensitive or personal prompts, no PII
-  * semantic hits must pass cosine threshold AND share the same key entities/numbers
-    (stops "capital of France" from answering "capital of Germany")
-  * cache is namespaced per org/user, so private answers never cross tenants
+  * semantic hits must pass similarity and the approved capital-question paraphrase rule
+  * cache is grouped by demo organization label
 """
 import hashlib
 import re
@@ -20,21 +19,18 @@ PERSONAL = r"\b(my|mine|i|i.m|i am|our|we|us)\b"
 PII = r"[\w.+-]+@[\w-]+\.\w+|\+?\d[\d\s().-]{7,}\d"
 
 
-def normalize(text: str) -> str:
-    t = text.lower().strip()
-    t = re.sub(r"[^\w\s]", "", t)
-    return re.sub(r"\s+", " ", t)
-
-
 def key(text: str) -> str:
-    return hashlib.sha256(normalize(text).encode()).hexdigest()
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def single_user_prompt(messages: list[dict]) -> bool:
+    return len(messages) == 1 and messages[0].get("role") == "user"
 
 
 def cacheable(prompt: str, messages: list[dict]) -> tuple[bool, str]:
-    user_turns = [m for m in messages if m.get("role") == "user"]
     p = prompt.lower()
-    if len(user_turns) > 1:
-        return False, "multi-turn conversation (context-dependent)"
+    if not single_user_prompt(messages):
+        return False, "additional message context"
     if len(prompt) > CACHE_MAX_PROMPT_CHARS:
         return False, "long prompt (likely context-specific)"
     if re.search(TIME_SENSITIVE, p):
@@ -43,32 +39,22 @@ def cacheable(prompt: str, messages: list[dict]) -> tuple[bool, str]:
         return False, "personal context"
     if re.search(PII, prompt):
         return False, "contains personal data"
-    return True, "safe, context-independent"
+    return True, "eligible for local demo reuse"
 
 
-def _entities(text: str) -> set[str]:
-    ents = set()
-    for sent in re.split(r"[.!?]\s+", text.strip()):
-        words = sent.split()
-        for w in words[1:]:  # skip sentence-initial capital
-            w = re.sub(r"'s$|[^\w]", "", w)
-            if w[:1].isupper():
-                ents.add(w.lower())
-    ents |= set(re.findall(r"\d+(?:\.\d+)?", text))
-    return ents
-
-
-def _strip(text: str) -> str:
-    return re.sub(r"'s\b", "", text.lower())
+def paraphrase_subject(text: str) -> str:
+    # Only recognize polite wrappers for capital questions. Preserve all content
+    # inside the subject, including punctuation, numbers and case.
+    match = re.fullmatch(
+        r"(?:What is the capital of |what is the capital of |Tell me the capital of |tell me the capital of )([^?\n]+)\??",
+        text,
+    )
+    return match[1] if match else ""
 
 
 def entities_compatible(a: str, b: str) -> bool:
-    """Every entity/number mentioned in either prompt must appear in both."""
-    la, lb = _strip(a), _strip(b)
-    for e in _entities(a) | _entities(b):
-        if not (re.search(rf"\b{re.escape(e)}\b", la) and re.search(rf"\b{re.escape(e)}\b", lb)):
-            return False
-    return True
+    subject = paraphrase_subject(a)
+    return bool(subject) and subject == paraphrase_subject(b)
 
 
 def lookup_exact(namespace: str, prompt: str):
@@ -83,14 +69,16 @@ def lookup_semantic(namespace: str, prompt: str, vec: np.ndarray):
     mat = np.stack([r["vector"] for r in rows])
     sims = mat @ vec
     order = np.argsort(-sims)
+    rejected = False
     for i in order[:3]:
         sim = float(sims[i])
         if sim < SEMANTIC_THRESHOLD:
             break
         if entities_compatible(prompt, rows[i]["prompt"]):
             return rows[i], sim, None
-        return None, sim, f"similar to “{rows[i]['prompt']}” ({sim:.2f}) but different entities → not reused"
-    return None, float(sims[order[0]]), None
+        rejected = True
+    reason = "Similar candidates fell outside the approved paraphrase rules" if rejected else None
+    return None, float(sims[order[0]]), reason
 
 
 def store(namespace, prompt, answer, tier, ptok, ctok, vec):
