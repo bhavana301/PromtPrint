@@ -1,6 +1,48 @@
-# PromptPrint
+# PromptPrint — Quality-Aware LLM Inference Gateway
 
-PromptPrint is a local demo of inference routing for text requests. It compares a three-tier gateway with a baseline that always uses the largest configured model. The dashboard shows the route, recorded token usage, and modeled costs and resource estimates for each path.
+A request to calculate 18% of 2,450 should not consume an inference budget. A distributed-systems design question should not be treated like a spelling correction. PromptPrint explores the engineering decisions between these extremes: when to execute locally, when to reuse a response, which model to invoke, and when a failed quality check warrants a more expensive attempt.
+
+Built during the OpenAI Collective at NYU hackathon, December 2026.
+
+**Deterministic execution · Safety-gated caching · Adaptive model routing · Quality-aware escalation · Inference observability**
+
+| Capability | Implementation |
+| --- | --- |
+| Zero-provider execution | Decimal arithmetic and supported deterministic text operations |
+| Response reuse | Bounded in-memory exact cache and restricted semantic paraphrase matching |
+| Model selection | Three-tier heuristic router, optional lightweight classifier |
+| Quality control | Task-specific output checks and bounded escalation |
+| API integration | OpenAI-shaped chat completions endpoint |
+| Evaluation | Paired 46-prompt benchmark against an always-largest-model baseline |
+
+## Architecture
+
+```mermaid
+flowchart TD
+    A[Client request] --> B[Gateway access checks]
+    B --> C{Supported deterministic operation?}
+    C -->|Yes| D[Local execution]
+    C -->|No| E{Eligible cache hit?}
+    E -->|Yes| F[Reuse cached response]
+    E -->|No| G[Select model tier]
+    G --> H[Provider inference]
+    H --> I{Task-specific quality check}
+    I -->|Fail and higher tier allowed| J[Escalate]
+    J --> H
+    I -->|Pass or tier limit reached| K[Return response and quality status]
+    D --> L[Usage and route accounting]
+    F --> L
+    K --> L
+    L --> M[Dashboard and benchmark reports]
+```
+
+## Engineering decisions
+
+- **Avoid unnecessary inference:** A supported single-purpose operation can bypass the provider entirely. Decimal arithmetic preserves small nonzero results and avoids binary floating-point artifacts.
+- **Constrain semantic reuse:** Embedding similarity is not proof of equivalent meaning. Semantic reuse is restricted to approved capital-question paraphrases with identical subjects; other eligible requests use exact matching.
+- **Account for unsuccessful work:** Failed generations and classifier or embedding costs are included in the applicable cost accounting. A final failed quality check remains visible instead of silently becoming a successful result.
+- **Separate quality checks from proof of correctness:** JSON validity and other task-specific checks can identify some failures; they cannot establish semantic correctness for arbitrary answers.
+- **Separate measurement from modeling:** Live provider token usage supports API-cost estimates. Energy, water and emissions are modeled using configurable assumptions, not direct physical measurements.
 
 ## Run without a provider key
 
