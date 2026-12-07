@@ -8,6 +8,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       PROMPTPRINT_MOCK: ${PROMPTPRINT_MOCK:-0}
       DB_PATH: /data/promptprint.db
+      PROMPTPRINT_SHADOW_POLICY: ${PROMPTPRINT_SHADOW_POLICY:-}
     volumes:
       - promptprint-data:/data
     restart: unless-stopped

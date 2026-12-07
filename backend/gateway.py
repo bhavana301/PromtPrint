@@ -7,6 +7,7 @@ import impact
 import llm
 import quality
 import zerollm
+from shadow_policy import shadow
 from config import BUDGET_MAX_TIER, BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, TIERS
 from router import route
 
@@ -78,6 +79,9 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
     if r["classifier_usage"]:
         u = r["classifier_usage"]
         overhead += impact.tier_cost("nano", u["prompt_tokens"], u["completion_tokens"])
+    recommendation = shadow(prompt, messages, r, limit)
+    if recommendation is not None:
+        r["shadow_policy"] = recommendation
     trace.append({"step": "Route", "detail": f"{r['tier'].upper()} (score {r['score']})", "ok": True, "reasons": r["reasons"]})
 
     # 3. Generate + verify + escalate ----------------------------------------------------
@@ -137,6 +141,7 @@ def _finish(org, budget, source, resp, r, attempts, overhead, trace, t0, log, si
         "total_cost": total,
         "saved_pct": (1 - total / base_cost) * 100 if base_cost else 0.0,
         "category": r["category"] if r else None,
+        "shadow_policy": r.get("shadow_policy") if r else None,
         "attempts": attempts,
         "quality_passed": attempts[-1]["passed"] if attempts else True,
         "trace": trace,
