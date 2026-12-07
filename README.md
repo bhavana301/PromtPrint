@@ -1,6 +1,6 @@
 # PromptPrint — Quality-Aware LLM Inference Gateway
 
-A request to calculate 18% of 2,450 should not consume an inference budget. A distributed-systems design question should not be treated like a spelling correction. PromptPrint explores the engineering decisions between these extremes: when to execute locally, when to reuse a response, which model to invoke, and when a failed quality check warrants a more expensive attempt.
+A request to calculate 18% of 2,450 should not consume an inference budget. A distributed-systems design question should not be treated like a spelling correction. PromptPrint implements a self-hosted inference gateway that makes decisions between these extremes: when to execute locally, when to reuse a response, which model to invoke, and when a failed quality check warrants a more expensive attempt.
 
 Built during the OpenAI Collective at NYU hackathon, December 2026.
 
@@ -47,6 +47,18 @@ flowchart TD
 ## Learning routing policies from outcomes
 
 The [offline routing optimizer](docs/routing-policy.md) minimizes empirical cascade cost subject to a proxy-quality confidence threshold and minimum sample support. Paired per-tier observations enable held-out comparisons with heuristic routing and an always-full baseline. Under-supported routes abstain rather than forcing a downgrade.
+
+## Deploy the gateway
+
+Run the containerized service with persistent storage, authenticated browser and API access, readiness checks and bounded interactive inference concurrency.
+
+```sh
+export PROMPTPRINT_ACCESS_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export PROMPTPRINT_MOCK=1
+docker compose up --build -d
+```
+
+Open http://localhost:8000 and sign in with username `promptprint` and your access token. For real inference, configure `OPENAI_API_KEY` and set `PROMPTPRINT_MOCK=0`. See the [deployment guide](docs/deployment.md).
 
 ## Run without a provider key
 
@@ -100,7 +112,7 @@ For optional live use, set `OPENAI_API_KEY` locally. Review the model names, emb
 
 The default service accepts a direct loopback connection and requires a same-origin browser request when an Origin is present. Use the launch flags above to disable forwarding-header trust and request URL logging. Keep the default local demo off tunnels and reverse proxies.
 
-Setting `PROMPTPRINT_ACCESS_TOKEN` requires `Authorization: Bearer <token>` for every HTTP route, including the operations and API docs. This mode supports trusted API clients over a TLS-protected connection. All token holders share operator privileges. The bundled dashboard targets direct local use. Tenant isolation, rate limiting, and multi-worker administration are outside this demo's scope.
+Setting `PROMPTPRINT_ACCESS_TOKEN` protects all HTTP routes with bearer authentication for API clients or same-origin Basic authentication for the browser. All token holders share operator privileges. Interactive inference has bounded concurrency. The service is designed for single-operator deployments, not public multi-tenant hosting.
 
 New SQLite log entries contain request metrics and caller-supplied group labels. Use nonpersonal labels. Prompt text and routing explanations are omitted from log rows and stats. Eligible responses and prompts can be retained temporarily in the in-memory cache. X-Ray uploads are processed within the request. In live mode the configured provider receives the prompts needed for inference. Benchmark files can contain responses to the checked-in workload. Use a fresh database for this release and handle legacy databases and backups as sensitive files. Reset deletes request and cache rows from the active database. It does not erase backups or benchmark reports.
 

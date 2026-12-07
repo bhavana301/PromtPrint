@@ -14,6 +14,8 @@ os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
 _conn = sqlite3.connect(DB_PATH, check_same_thread=False)
 _conn.row_factory = sqlite3.Row
 _conn.execute("PRAGMA temp_store = MEMORY")
+_conn.execute("PRAGMA busy_timeout = 5000")
+_conn.execute("PRAGMA journal_mode = WAL")
 CACHE_LIMIT = 1024
 
 with _lock:
@@ -37,6 +39,14 @@ with _lock:
         _conn.execute("ALTER TABLE requests ADD COLUMN budget_capped INTEGER NOT NULL DEFAULT 0")
     _conn.execute("CREATE INDEX IF NOT EXISTS idx_requests_org ON requests(org)")
     _conn.commit()
+
+
+def ready():
+    try:
+        with _lock:
+            return _conn.execute("SELECT 1 FROM requests LIMIT 1").fetchall() is not None
+    except sqlite3.Error:
+        return False
 
 
 def spent_co2_g(org):

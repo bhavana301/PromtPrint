@@ -6,7 +6,10 @@ load_dotenv()
 
 API_KEY = os.getenv("OPENAI_API_KEY", "").strip()
 # Mock mode lets the whole app run (and demo) with no key. Real mode as soon as a key exists.
-MOCK = os.getenv("PROMPTPRINT_MOCK", "").lower() in ("1", "true", "yes") or not API_KEY
+MOCK_REQUESTED = os.getenv("PROMPTPRINT_MOCK", "").lower() in ("1", "true", "yes")
+if os.getenv("PROMPTPRINT_REQUIRE_PROVIDER", "") == "1" and not MOCK_REQUESTED and not API_KEY:
+    raise RuntimeError("Configure OPENAI_API_KEY or explicitly enable PROMPTPRINT_MOCK=1")
+MOCK = MOCK_REQUESTED or not API_KEY
 
 TIERS = ["nano", "mini", "full"]
 MODELS = {
