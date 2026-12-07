@@ -44,6 +44,10 @@ flowchart TD
 - **Separate quality checks from proof of correctness:** JSON validity and other task-specific checks can identify some failures; they cannot establish semantic correctness for arbitrary answers.
 - **Separate measurement from modeling:** Live provider token usage supports API-cost estimates. Energy, water and emissions are modeled using configurable assumptions, not direct physical measurements.
 
+## Learning routing policies from outcomes
+
+The [offline routing optimizer](docs/routing-policy.md) minimizes empirical cascade cost subject to a proxy-quality confidence threshold and minimum sample support. Paired per-tier observations enable held-out comparisons with heuristic routing and an always-full baseline. Under-supported routes abstain rather than forcing a downgrade.
+
 ## Run without a provider key
 
 Use Python 3.10 or newer. From a clean checkout:
