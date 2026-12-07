@@ -3,3 +3,5 @@
 __pycache__/
 backend/data/*.db
 backend/data/*.json
+*.benchmark-v2.json
+*.benchmark-v2.json.tmp

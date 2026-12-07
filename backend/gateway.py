@@ -41,13 +41,12 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
     budget = budget_state(org)
 
     # 0. Zero-LLM: can plain code answer this exactly? Then no model runs at all. ------------
-    user_turns = [m for m in messages if m.get("role") == "user"]
-    z = zerollm.solve(prompt) if len(user_turns) == 1 else None
+    z = zerollm.solve(prompt) if cache.single_user_prompt(messages) else None
     if z:
         trace.append({"step": "Zero-LLM", "detail": f"{z['kind']} detected: {z['detail']}", "ok": True})
         trace.append({"step": "Executed locally", "detail": "deterministic code, no AI model called", "ok": True})
         trace.append({"step": "Verified", "detail": z["check"], "ok": True})
-        return _finish_zero(org, budget, prompt, z, trace, t0, log)
+        return _finish_zero(org, budget, z, trace, t0, log, prompt_length=len(prompt))
 
     # 1. Cache -------------------------------------------------------------------------
     vec = None
@@ -57,14 +56,15 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
         hit = cache.lookup_exact(namespace, prompt)
         if hit:
             trace.append({"step": "Exact cache", "detail": "identical question answered before", "ok": True})
-            return _finish(org, budget, prompt, "cache_exact", hit, None, [], 0.0, trace, t0, log)
-        vec, etoks = llm.embed(prompt)
-        overhead += impact.embed_cost(etoks)
-        hit, sim, rejected = cache.lookup_semantic(namespace, prompt, vec)
-        if hit:
-            trace.append({"step": "Semantic cache", "detail": f"matches “{hit['prompt']}” (similarity {sim:.2f}), same entities", "ok": True})
-            return _finish(org, budget, prompt, "cache_semantic", hit, None, [], overhead, trace, t0, log, similarity=sim)
-        trace.append({"step": "Semantic cache", "detail": rejected or f"no close match (best {sim:.2f})", "ok": False})
+            return _finish(org, budget, "cache_exact", hit, None, [], 0.0, trace, t0, log)
+        if cache.paraphrase_subject(prompt):
+            vec, etoks = llm.embed(prompt)
+            overhead += impact.embed_cost(etoks)
+            hit, sim, rejected = cache.lookup_semantic(namespace, prompt, vec)
+            if hit:
+                trace.append({"step": "Semantic cache", "detail": f"Approved paraphrase (similarity {sim:.2f})", "ok": True})
+                return _finish(org, budget, "cache_semantic", hit, None, [], overhead, trace, t0, log, similarity=sim)
+            trace.append({"step": "Semantic cache", "detail": rejected or f"no close match (best {sim:.2f})", "ok": False})
 
     # 2. Route ---------------------------------------------------------------------------
     r = route(prompt, messages)
@@ -99,16 +99,13 @@ def handle(messages: list[dict], org: str = "demo", use_cache: bool = True, log:
         trace.append({"step": "Escalate", "detail": f"→ {tier.upper()}", "ok": True})
 
     if ok_cache and passed:
-        if vec is None:
-            vec, etoks = llm.embed(prompt)
-            overhead += impact.embed_cost(etoks)
         cache.store(namespace, prompt, resp["text"], tier, resp["prompt_tokens"], resp["completion_tokens"], vec)
 
-    return _finish(org, budget, prompt, "model", resp, r, attempts, overhead + wasted_cost, trace, t0, log,
+    return _finish(org, budget, "model", resp, r, attempts, overhead + wasted_cost, trace, t0, log,
                    extra_energy=wasted_energy, capped=capped)
 
 
-def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0, log, similarity=None, extra_energy=0.0, capped=False):
+def _finish(org, budget, source, resp, r, attempts, overhead, trace, t0, log, similarity=None, extra_energy=0.0, capped=False):
     pt, ct = resp["prompt_tokens"], resp["completion_tokens"]
     tier = resp["tier"]
     if source == "model":
@@ -125,7 +122,7 @@ def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0,
     latency = int((time.time() - t0) * 1000)
     reasons = r["reasons"] if r else [f"served from {source.replace('_', ' ')}"]
     row = {
-        "org": org, "prompt": prompt[:500], "source": source, "tier": tier, "model": model,
+        "org": org, "source": source, "tier": tier, "model": model,
         "prompt_tokens": pt, "completion_tokens": ct, "cost": gen_cost, "overhead_cost": overhead,
         "baseline_cost": base_cost, "energy_wh": energy, "baseline_energy_wh": base_energy,
         "latency_ms": latency, "escalated": int(len(attempts) > 1), "generations": generations,
@@ -141,6 +138,7 @@ def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0,
         "saved_pct": (1 - total / base_cost) * 100 if base_cost else 0.0,
         "category": r["category"] if r else None,
         "attempts": attempts,
+        "quality_passed": attempts[-1]["passed"] if attempts else True,
         "trace": trace,
         "similarity": similarity,
         "water_saved_ml": impact.water_l(max(0, base_energy - energy)) * 1000,
@@ -151,13 +149,13 @@ def _finish(org, budget, prompt, source, resp, r, attempts, overhead, trace, t0,
 LOCAL_WH = 0.00001  # a few ms of CPU: negligible next to any model call, but not zero
 
 
-def _finish_zero(org, budget, prompt, z, trace, t0, log):
+def _finish_zero(org, budget, z, trace, t0, log, *, prompt_length):
     """Answered by code. Counterfactual = a short full-model answer (estimate; Benchmark Lab measures it)."""
-    pt, ct = max(5, len(prompt) // 4 + 3), 40
+    pt, ct = max(5, prompt_length // 4 + 3), 40
     base_cost = impact.tier_cost("full", pt, ct)
     base_energy = impact.energy_wh("full", pt, ct)
     row = {
-        "org": org, "prompt": prompt[:500], "source": "zero_llm", "tier": "local", "model": "deterministic",
+        "org": org, "source": "zero_llm", "tier": "local", "model": "deterministic",
         "prompt_tokens": 0, "completion_tokens": 0, "cost": 0.0, "overhead_cost": 0.0,
         "baseline_cost": base_cost, "energy_wh": LOCAL_WH, "baseline_energy_wh": base_energy,
         "latency_ms": int((time.time() - t0) * 1000), "escalated": 0, "generations": 0,
@@ -167,7 +165,7 @@ def _finish_zero(org, budget, prompt, z, trace, t0, log):
         db.log_request(row)
     return {
         **row, "answer": z["answer"], "total_cost": 0.0, "saved_pct": 100.0, "category": "zero_llm",
-        "attempts": [], "trace": trace, "similarity": None, "zero_llm": z,
+        "attempts": [], "quality_passed": True, "trace": trace, "similarity": None, "zero_llm": z,
         "water_saved_ml": impact.water_l(max(0, base_energy - LOCAL_WH)) * 1000,
         "carbon_saved_g": impact.carbon_g(max(0, base_energy - LOCAL_WH)),
     }

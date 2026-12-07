@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<script defer src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <style>
   :root{
@@ -162,8 +161,6 @@
   .budget.near .bar>div{background:var(--muted)}
   .cap{display:inline-block;background:#f4f4f5;color:var(--text);border-radius:16px;font-size:12px;font-weight:550;padding:2px 8px;white-space:nowrap}
   .judge{text-align:center}
-  #qr{width:fit-content;background:white;margin:16px auto;padding:8px;border:1px solid var(--line);border-radius:8px}
-  #qr:empty{display:none}
   #phoneHint{margin-top:8px}
   input[type=range]{width:100%;margin:0;accent-color:var(--green)}
   table{width:100%;border-collapse:collapse;margin-top:16px}
@@ -343,15 +340,13 @@
       <div id="budgets"></div>
     </div>
     <div class="card judge">
-      <h2>Judges: try it live</h2>
-      <div id="qr"></div>
+      <h2>Try the local chat</h2>
       <a class="mono" id="liveURL"></a>
-      <div id="phoneHint" class="muted"></div>
     </div>
   </div>
   <div class="card table-wrap" style="margin-top:24px;max-height:384px">
     <h2>Recent requests</h2>
-    <table><thead><tr><th>Prompt</th><th>Route</th><th>Why</th><th class="num">Cost</th><th class="num">Largest-model cost</th><th class="num">Latency</th></tr></thead><tbody id="recent"></tbody></table>
+    <table><thead><tr><th>Group</th><th>Route</th><th class="num">Cost</th><th class="num">Largest-model cost</th><th class="num">Latency</th></tr></thead><tbody id="recent"></tbody></table>
   </div>
   <div class="grid g2" style="margin-top:24px">
     <div class="card"><h2>Cumulative spend</h2><div class="chart"><canvas id="cumChart"></canvas></div></div>
@@ -375,7 +370,7 @@
 <section id="bench">
   <div class="title-area">
     <h1>Benchmark Lab</h1>
-  <p class="sub">Same prompts, two systems. <b>Conventional</b>: every prompt to the largest model, no cache. <b>PromptPrint</b>: full pipeline, with all routing, embedding and escalation overhead counted. Quality: exact checks, unit tests for code, and a judge model for open-ended answers.</p>
+  <p class="sub">Same prompts, two systems. <b>Conventional</b>: every prompt to the largest model, no cache. <b>PromptPrint</b>: full pipeline, including recorded routing, embedding and escalation overhead. Scoring uses text and JSON checks, plus a comparative judge in live mode.</p>
   </div>
   <div class="card">
     <div class="row"><button class="btn" id="runbench"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16l13-8z"/></svg>Run benchmark</button><span id="benchstate" class="muted"></span></div>
@@ -401,7 +396,7 @@
         <li>Only short, single-turn, context-free prompts are cached</li>
         <li>Never caches time-sensitive, personal, or PII-containing prompts</li>
         <li>Semantic hits must share entities and numbers (“France” ≠ “Germany”)</li>
-        <li>Cache is namespaced per org — private answers never cross tenants</li>
+        <li>The demo keeps recent cache entries in memory, grouped by demo label</li>
       </ul>
     </div>
     <div class="card">
@@ -573,6 +568,7 @@ function renderResult(p){
     </div>
     <div class="n">Est. energy used <span class="mono">${p.energy_wh.toFixed(5)} Wh</span> · water saved <span class="mono">${p.water_saved_ml.toFixed(3)} mL</span> · CO₂ avoided <span class="mono">${p.carbon_saved_g.toFixed(4)} g</span></div>
     <div class="n">Cost saved <span class="mono">${Math.max(0,p.saved_pct).toFixed(0)}%</span> · <span class="mono">${p.prompt_tokens}+${p.completion_tokens}</span> tokens</div>
+    ${p.quality_passed === false ? '<p class="warn">The answer did not pass the final quality check.</p>' : ""}
     <div class="answer">${md(p.answer)}</div>
     <div class="row" style="margin-top:12px"><button class="btn ghost" id="receiptBtn" type="button">Copy sustainability receipt</button><span class="muted" id="receiptMsg" style="font-size:12px"></span></div>`;
   LAST_RECEIPT = receipt(p);
@@ -695,21 +691,8 @@ $('#csv').onchange = e=>{
   e.target.value = '';
 };
 
-window.addEventListener('DOMContentLoaded', ()=>{
-  let origin = location.origin;
-  const host = new URLSearchParams(location.search).get('public');
-  if (host){
-    try {
-      const url = new URL(host);
-      if (['http:', 'https:'].includes(url.protocol)) origin = url.origin;
-    } catch { /* Use this dashboard's address. */ }
-  }
-  const link = origin + '/live';
-  $('#liveURL').href = $('#liveURL').textContent = link;
-  if (['localhost','127.0.0.1','[::1]'].includes(new URL(link).hostname))
-    $('#phoneHint').textContent = 'For phones, set ?public= to your tunnel URL.';
-  if (window.QRCode) new QRCode($('#qr'), {text:link, width:156, height:156, correctLevel:QRCode.CorrectLevel.M});
-});
+$('#liveURL').href = '/live';
+$('#liveURL').textContent = 'Open local chat';
 
 // ---------- stats / impact
 let cumChart, mixChart, LAST_STATS = null, BENCH = null;
@@ -768,11 +751,8 @@ async function loadStats(){
   }
   $('#recent').innerHTML = d.recent.map(r => {
     const t = r.source.startsWith('cache') ? 'cache' : r.tier;
-    const judge = r.org.startsWith('live:');
-    let name = r.org.slice(5);
-    try { name = decodeURIComponent(name); } catch {}
-    return `<tr class="${judge?'judge-row':''}"><td>${judge?'<b>'+esc(name)+'</b>':'<small class="muted">'+esc(r.org)+' · </small>'}${esc(r.prompt.slice(0,70))}${r.prompt.length>70?'…':''}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.budget_capped?' <span class="cap">budget cap</span>':''}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="muted" style="font-size:12px">${esc((r.reasons||[]).slice(0,2).join(' · '))}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
-  }).join('') || '<tr><td colspan="6" class="muted">No requests yet.</td></tr>';
+    return `<tr><td>${esc(r.org)}</td><td><span class="tierdot bg-${t}"></span>${label(t)}${r.budget_capped?' <span class="cap">budget cap</span>':''}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="num">${fmt$(r.cost+r.overhead_cost)}</td><td class="num muted">${fmt$(r.baseline_cost)}</td><td class="num">${(r.latency_ms/1000).toFixed(2)}s</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">No requests yet.</td></tr>';
   mobileLabels($('#recent').closest('table'));
   updateScale();
 }
@@ -822,17 +802,15 @@ async function pollBench(once){
 }
 function renderBench(b){
   const s = b.summary;
-  const hl = `Across <em>${s.n}</em> benchmark requests, PromptPrint cut estimated energy use by <em>${s.energy_reduction_pct.toFixed(0)}%</em> and inference cost by <em>${s.cost_reduction_pct.toFixed(0)}%</em>, avoided <em>${s.generations_avoided}</em> model generations, and kept <em>${s.quality_retained_pct.toFixed(0)}%</em> of baseline answer quality.`;
+  const number = (value, digits, unit='') => value == null ? '—' : value.toFixed(digits) + unit;
   const row = (k, a, p, better) => `<tr><td>${k}</td><td class="num">${a}</td><td class="num ${better?'ok':''}">${p}</td></tr>`;
   if (window.Chart && $('#catChart')) Chart.getChart($('#catChart'))?.destroy();
   const cats = Object.entries(s.by_category);
   $('#benchout').innerHTML = `
   <div class="card" style="margin-top:24px">
-    ${b.mock?'<div class="warn" style="margin-bottom:8px">Mock mode: add an API key for real measurements.</div>':''}
-    ${s.split && s.split.routine ? (()=>{const r=s.split.routine, h=s.split.hard||{n:0,share_of_baseline_cost_pct:0};
-      return `<div class="headline">On <em>${r.n}</em> routine requests, PromptPrint cut inference cost by <em>${r.cost_reduction_pct.toFixed(0)}%</em> and estimated energy by <em>${r.energy_reduction_pct.toFixed(0)}%</em>, avoided <em>${r.generations_avoided}</em> model calls, and kept <em>${r.quality_retained_pct.toFixed(0)}%</em> of answer quality.</div>
-      <div class="muted" style="margin-top:6px">The other <b>${h.n}</b> requests are hard design/reasoning problems (<b>${h.share_of_baseline_cost_pct.toFixed(0)}%</b> of baseline spend). PromptPrint sends them to the large model <b>on purpose</b>, so their cost stays about the same. Overall: ${s.cost_reduction_pct.toFixed(0)}% cost, ${s.energy_reduction_pct.toFixed(0)}% energy across all ${s.n}.</div>`})() : `<div class="headline">${hl}</div>`}
-    ${s.eva_reduction_pct!==undefined ? `<div class="muted" style="margin-top:6px">Energy per <b>validated</b> answer: <b class="mono">${s.eva_promptprint_wh.toFixed(4)} Wh</b> vs <span class="mono">${s.eva_baseline_wh.toFixed(4)} Wh</span> (<b>${s.eva_reduction_pct.toFixed(0)}% lower</b>) · ${s.validated_promptprint}/${s.n} answers passed checks vs ${s.validated_baseline}/${s.n}${s.skipped?` · ${s.skipped} skipped (rate limit)`:''}</div>` : ''}
+    ${b.mock?'<div class="warn" style="margin-bottom:8px">Mock mode: usage and costs are simulated.</div>':''}
+    <div class="headline">${s.n} completed · ${s.scored} scored · ${s.unscored} unscored · ${s.skipped} skipped</div>
+    <div class="muted">Paired scores cover supported checks. Generated code is unscored, and mock runs omit open-ended judgments.</div>
     <div class="muted" style="font-size:12px">Models: <span class="mono">${esc(Object.values(b.models).join(' / '))}</span> · judge cost (not counted): ${fmt$(s.judge_cost)} · ${s.escalations} escalations</div>
   </div>
   <div class="grid g2" style="margin-top:24px">
@@ -841,16 +819,16 @@ function renderBench(b){
       ${row('API cost ('+(b.mock?'simulated':'measured')+')', fmt$(s.cost_baseline), fmt$(s.cost_promptprint), s.cost_promptprint < s.cost_baseline)}
       ${row('Model generations', s.generations_baseline, s.generations_promptprint, true)}
       ${row('Median latency', (s.median_latency_baseline_ms/1000).toFixed(2)+'s', (s.median_latency_promptprint_ms/1000).toFixed(2)+'s', s.median_latency_promptprint_ms < s.median_latency_baseline_ms)}
-      ${row('Answer quality', s.quality_baseline_pct.toFixed(1)+'%', s.quality_promptprint_pct.toFixed(1)+'%', s.quality_promptprint_pct >= s.quality_baseline_pct)}
+      ${row('Answer quality', number(s.quality_baseline_pct, 1, '%'), number(s.quality_promptprint_pct, 1, '%'), s.scored > 0 && s.quality_promptprint_pct >= s.quality_baseline_pct)}
       ${row('Energy <span class="est">est.</span>', '100%', (100-s.energy_reduction_pct).toFixed(0)+'%', true)}
-      ${s.eva_baseline_wh!==undefined ? row('<b>Energy per validated answer</b> <span class="est">est.</span>', s.eva_baseline_wh.toFixed(4)+' Wh', s.eva_promptprint_wh.toFixed(4)+' Wh', s.eva_promptprint_wh < s.eva_baseline_wh) : ''}
+      ${row('Energy per validated answer (scored cases)', number(s.eva_baseline_wh, 4, ' Wh'), number(s.eva_promptprint_wh, 4, ' Wh'), s.eva_promptprint_wh != null && s.eva_baseline_wh != null && s.eva_promptprint_wh < s.eva_baseline_wh)}
       ${s.zero_llm!==undefined ? row('Answered with zero AI calls', '0', s.zero_llm, true) : ''}
       </tbody></table></div>
     <div class="card"><h2>Cost by task type</h2><div class="chart"><canvas id="catChart"></canvas></div></div>
   </div>
   <div class="card table-wrap" style="margin-top:24px"><h2>Every prompt</h2><table>
     <thead><tr><th>Prompt</th><th>Type</th><th>Route</th><th class="num">Cost (largest)</th><th class="num">Cost (PP)</th><th class="num">Quality (largest / PP)</th></tr></thead><tbody>
-    ${b.results.map(r => `<tr><td>${esc(r.prompt.slice(0,64))}${r.prompt.length>64?'…':''}</td><td class="muted">${r.category}</td><td><span class="tierdot bg-${r.route}"></span>${label(r.route)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="num muted">${fmt$(r.base_cost)}</td><td class="num">${fmt$(r.pp_cost)}</td><td class="num">${r.base_score.toFixed(1)} / <span class="${r.pp_score>=r.base_score?'ok':'bad'}">${r.pp_score.toFixed(1)}</span></td></tr>`).join('')}
+    ${b.results.map(r => `<tr><td>${esc(r.prompt.slice(0,64))}${r.prompt.length>64?'…':''}</td><td class="muted">${r.category}</td><td><span class="tierdot bg-${r.route}"></span>${label(r.route)}${r.escalated?' <span class="warn">↑</span>':''}</td><td class="num muted">${fmt$(r.base_cost)}</td><td class="num">${fmt$(r.pp_cost)}</td><td class="num">${number(r.base_score, 1)} / ${number(r.pp_score, 1)}</td></tr>`).join('')}
     </tbody></table></div>`;
   mobileLabels($('#benchout .table-wrap table'));
   const C = getComputedStyle(document.documentElement); const col = n => C.getPropertyValue('--'+n).trim();

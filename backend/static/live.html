@@ -95,13 +95,11 @@
 <main>
 <div class="title-area">
   <h1>Try a prompt</h1>
-  <p class="sub">Your name and prompt appear on the shared dashboard.</p>
+  <p class="sub">Use the local gateway. The dashboard records request metrics.</p>
 </div>
 <form class="card">
-  <label for="name">Display name</label>
-  <input id="name" type="text" maxlength="40" placeholder="Guest" autocomplete="nickname">
   <label for="prompt">Prompt</label>
-  <textarea id="prompt" required placeholder="Type a question or pick an example"></textarea>
+  <textarea id="prompt" required maxlength="4096" placeholder="Type a question or pick an example"></textarea>
   <nav class="chips" aria-label="Examples">
     <button class="chip" type="button">Fix a typo</button>
     <button class="chip" type="button">Capital city</button>
@@ -128,19 +126,22 @@ const examples = [
   'Three mislabeled fruit boxes are marked apples, oranges and mixed. Design a way to correct all labels with one draw and prove it works.'
 ];
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{ $('#prompt').value=examples[i]; });
-fetch('/api/config').then(r=>r.json()).then(c=>{ $('#mode').textContent=c.mock?'MOCK MODE':'LIVE'; $('#mode').classList.toggle('live',!c.mock); });
+fetch('/api/config').then(r=>{
+  if (!r.ok) throw Error('Open this demo from the local loopback address.');
+  return r.json();
+}).then(c=>{ $('#mode').textContent=c.mock?'MOCK MODE':'LIVE'; $('#mode').classList.toggle('live',!c.mock); })
+  .catch(err=>{ $('#status').textContent = err.message; $('#send').disabled = true; });
 $('form').onsubmit = async e=>{
   e.preventDefault();
   const prompt = $('#prompt').value.trim();
   if (!prompt || $('#send').disabled) return;
-  const name = $('#name').value.trim() || 'Guest';
   $('#send').disabled = true;
   $('article').hidden = true;
   $('#status').textContent = 'Routing your request…';
   try {
     const response = await fetch('/v1/chat/completions',{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-PromptPrint-Org':'live:'+encodeURIComponent(name).replaceAll('%20',' ')},
+      headers:{'Content-Type':'application/json','X-PromptPrint-Org':'live'},
       body:JSON.stringify({model:'promptprint-auto',messages:[{role:'user',content:prompt}]})
     });
     if (!response.ok) throw Error('Request failed. Try again.');
@@ -152,7 +153,7 @@ $('form').onsubmit = async e=>{
     $('#metrics .ok').textContent = m.saved_pct+'%';
     $('#reasons').textContent = m.reasons.join(' · ');
     $('#answer').textContent = data.choices[0].message.content.replaceAll('**','');
-    $('#status').textContent = '';
+    $('#status').textContent = m.quality_passed === false ? 'The answer did not pass the final quality check.' : '';
     $('article').hidden = false;
     $('article').scrollIntoView({block:'nearest'});
   } catch(err){ $('#status').textContent = err.message; }

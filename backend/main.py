@@ -1,12 +1,15 @@
-"""PromptPrint API + UI.  Run:  uvicorn main:app --reload --port 8000  → http://localhost:8000"""
+"""PromptPrint API and local UI."""
+import hmac
+import ipaddress
 import json
 import os
-import threading
 import time
 import uuid
+from typing import Literal
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -18,7 +21,85 @@ import xray
 from config import (BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, CARBON_G_PER_KWH, MOCK, MODELS, PRICING, WATER_L_PER_KWH, WH_PER_1K_TOKENS)
 
 app = FastAPI(title="PromptPrint", version="1.0")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+ACCESS_TOKEN = os.getenv("PROMPTPRINT_ACCESS_TOKEN", "").strip()
+MAX_BODY_BYTES = 2 * 1024 * 1024
+ORG_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.:% -]{0,63}$"
+
+
+def is_loopback(value: str | None) -> bool:
+    try:
+        return ipaddress.ip_address(value).is_loopback
+    except ValueError:
+        return False
+
+
+class ApiBoundary:
+    """Allow a direct local demo or explicit bearer access to the single-user API."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(("/api/", "/v1/")):
+            await self.app(scope, receive, send)
+            return
+
+        request = Request(scope)
+        host = request.headers.get("host", "")
+        origin = request.headers.get("origin")
+        try:
+            hostname = urlsplit(f"//{host}").hostname
+        except ValueError:
+            hostname = None
+        local = (request.client and is_loopback(request.client.host)
+                 and (hostname == "localhost" or is_loopback(hostname))
+                 and not any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host")))
+        if ACCESS_TOKEN:
+            supplied = request.headers.get("authorization", "").encode()
+            allowed = hmac.compare_digest(supplied, f"Bearer {ACCESS_TOKEN}".encode())
+        else:
+            allowed = local and (origin is None or origin == f"{request.url.scheme}://{host}")
+
+        if not allowed:
+            response = JSONResponse({"detail": "API access denied"}, status_code=401 if ACCESS_TOKEN else 403)
+            await response(scope, receive, send)
+            return
+
+        if request.method == "POST":
+            body = bytearray()
+            while True:
+                message = await receive()
+                if message["type"] == "http.disconnect":
+                    return
+                chunk = message.get("body", b"")
+                if len(body) + len(chunk) > MAX_BODY_BYTES:
+                    await JSONResponse({"detail": "Request body too large"}, status_code=413)(scope, receive, send)
+                    return
+                body.extend(chunk)
+                if not message.get("more_body"):
+                    break
+
+            buffered = bytes(body)
+            del body
+
+            async def downstream_receive():
+                nonlocal buffered
+                if buffered is None:
+                    return await receive()
+                chunk, buffered = buffered, None
+                return {"type": "http.request", "body": chunk, "more_body": False}
+        else:
+            downstream_receive = receive
+
+        async def private_send(message):
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", []).append((b"cache-control", b"no-store"))
+            await send(message)
+
+        await self.app(scope, downstream_receive, private_send)
+
+
+app.add_middleware(ApiBoundary)
 STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 
@@ -42,15 +123,15 @@ def config():
 
 # ------------------------------------------------------------------ playground
 class LogRow(BaseModel):
-    prompt: str = Field(min_length=1)
-    model: str | None = None
-    input_tokens: int | None = Field(default=None, ge=0)
-    output_tokens: int | None = Field(default=None, ge=0)
-    org: str | None = None
+    prompt: str = Field(min_length=1, max_length=4096)
+    model: str | None = Field(default=None, max_length=128)
+    input_tokens: int | None = Field(default=None, ge=0, le=1_000_000)
+    output_tokens: int | None = Field(default=None, ge=0, le=1_000_000)
+    org: str | None = Field(default=None, max_length=64)
 
 
 class UsageLog(BaseModel):
-    rows: list[LogRow]
+    rows: list[LogRow] = Field(max_length=5_000)
 
 
 @app.post("/api/xray")
@@ -64,10 +145,10 @@ def sample_report():
 
 
 class Ask(BaseModel):
-    prompt: str
+    prompt: str = Field(min_length=1, max_length=4096)
     compare: bool = False
     use_cache: bool = True
-    org: str = "demo"
+    org: str = Field(default="demo", pattern=ORG_PATTERN)
 
 
 @app.post("/api/ask")
@@ -75,27 +156,21 @@ def ask(body: Ask):
     msgs = [{"role": "user", "content": body.prompt}]
     if not body.compare:
         return {"promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
-    out = {}
-    def run_base():
-        out["baseline"] = gateway.baseline(msgs)
-    th = threading.Thread(target=run_base)
-    th.start()
-    out["promptprint"] = gateway.handle(msgs, org=body.org, use_cache=body.use_cache)
-    th.join()
-    return out
+    return {"baseline": gateway.baseline(msgs),
+            "promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
 
 
 @app.get("/api/stats")
-def stats(org: str | None = None):
+def stats(org: str | None = Query(default=None, pattern=ORG_PATTERN)):
     rows = db.fetch_requests(org)
     s = impact.summarize(rows)
     cum, cb, cp = [], 0.0, 0.0
     for i, r in enumerate(rows):
         cb += r["baseline_cost"]; cp += r["cost"] + r["overhead_cost"]
         cum.append({"i": i + 1, "baseline": cb, "promptprint": cp})
-    recent = [{k: r[k] for k in ("id", "org", "prompt", "source", "tier", "model", "cost", "overhead_cost",
-                                 "baseline_cost", "latency_ms", "escalated", "budget_capped")} | {"reasons": json.loads(r["reasons"])}
-              for r in rows[-25:]][::-1]
+    recent_fields = ("id", "org", "source", "tier", "model", "cost", "overhead_cost",
+                     "baseline_cost", "latency_ms", "escalated", "budget_capped")
+    recent = [{k: r[k] for k in recent_fields} for r in reversed(rows[-25:])]
     teams = {name: [] for name in ORG_BUDGETS_G_CO2 if org is None or name == org}
     for row in rows:
         teams.setdefault(row["org"], []).append(row)
@@ -117,16 +192,13 @@ def reset():
 # ------------------------------------------------------------------ benchmark
 @app.post("/api/benchmark/run")
 def bench_run():
-    if benchmark.STATE["running"]:
-        return {"started": False, "state": benchmark.STATE}
-    threading.Thread(target=benchmark.run, daemon=True).start()
-    time.sleep(0.2)
-    return {"started": True, "state": benchmark.STATE}
+    return {"started": benchmark.start(), "state": benchmark.status()}
 
 
 @app.get("/api/benchmark/status")
 def bench_status():
-    return {"state": benchmark.STATE, "latest": benchmark.latest() if not benchmark.STATE["running"] else None}
+    state = benchmark.status()
+    return {"state": state, "latest": benchmark.latest() if not state["running"] else None}
 
 
 # ------------------------------------------------------------------ OpenAI-compatible drop-in
@@ -135,21 +207,33 @@ def models():
     return {"object": "list", "data": [{"id": "promptprint-auto", "object": "model", "owned_by": "promptprint"}]}
 
 
+class Message(BaseModel):
+    role: Literal["system", "developer", "user", "assistant"]
+    content: str = Field(min_length=1, max_length=4096)
+
+
+class Completion(BaseModel):
+    model: str = Field(default="promptprint-auto", max_length=128)
+    messages: list[Message] = Field(min_length=1, max_length=32)
+    user: str | None = Field(default=None, pattern=ORG_PATTERN)
+    stream: bool = False
+
+
 @app.post("/v1/chat/completions")
-def chat_completions(body: dict, x_promptprint_org: str | None = Header(default=None)):
-    msgs = body.get("messages")
-    if not msgs:
-        raise HTTPException(400, "messages required")
-    org = x_promptprint_org or body.get("user") or "api"
+def chat_completions(body: Completion, x_promptprint_org: str | None = Header(default=None, pattern=ORG_PATTERN)):
+    msgs = [message.model_dump() for message in body.messages]
+    if not any(message["role"] == "user" for message in msgs):
+        raise HTTPException(422, "At least one user message is required")
+    org = x_promptprint_org or body.user or "api"
     r = gateway.handle(msgs, org=org)
     cid = f"chatcmpl-pp-{uuid.uuid4().hex[:12]}"
     meta = {"route": "cache" if r["source"].startswith("cache") else r["tier"], "model": r["model"],
-            "budget": r["budget"], "budget_capped": r["budget_capped"],
+            "budget": r["budget"], "budget_capped": r["budget_capped"], "quality_passed": r["quality_passed"],
             "energy_wh": r["energy_wh"], "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
             "saved_pct": round(r["saved_pct"], 1), "reasons": r["reasons"]}
     headers = {"X-PromptPrint-Route": meta["route"], "X-PromptPrint-Saved-Pct": str(meta["saved_pct"]),
                "X-PromptPrint-Budget": meta["budget"]}
-    if body.get("stream"):
+    if body.stream:
         def gen():
             base = {"id": cid, "object": "chat.completion.chunk", "created": int(time.time()), "model": r["model"]}
             yield "data: " + json.dumps({**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": r["answer"]}, "finish_reason": None}]}) + "\n\n"
@@ -165,6 +249,11 @@ def chat_completions(body: dict, x_promptprint_org: str | None = Header(default=
     }, headers=headers)
 
 
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail": "Invalid request"}, status_code=422)
+
+
 @app.exception_handler(Exception)
 async def show_error(request, exc):
-    return JSONResponse({"error": f"{type(exc).__name__}: {exc}"}, status_code=500)
+    return JSONResponse({"detail": "Request failed"}, status_code=500)

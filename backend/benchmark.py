@@ -1,73 +1,30 @@
-"""Benchmark Lab: conventional (always the full model, no cache) vs PromptPrint on the same prompts.
+"""Compare always-largest with PromptPrint on the checked-in workload.
 
-Everything is measured from real API usage: cost from tokens, latency, generation calls, quality.
-Quality: objective checks where an answer is checkable (contains / JSON / unit tests);
-for open-ended prompts a judge model compares PromptPrint's answer to the baseline answer.
-Judge cost is reported separately (it is evaluation, not serving).
-
-Run from the CLI:  python benchmark.py   (or press "Run benchmark" in the UI)
+Scoring uses text/JSON checks and, in live mode, a comparative judge for
+open-ended items. Code samples and mock judge items are reported as unscored.
 """
 import json
 import os
 import re
 import statistics
-import subprocess
-import sys
-import tempfile
 import threading
+import uuid
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-import db
 import gateway
 import impact
 import llm
-from config import MOCK, MODELS, JUDGE_MODEL_TIER
+from config import DB_PATH, MOCK, MODELS, JUDGE_MODEL_TIER
 
 HERE = os.path.dirname(__file__)
-RESULTS = os.path.join(HERE, "data", "benchmark_latest.json")
+RESULTS = os.path.abspath(DB_PATH) + ".benchmark-v2.json"
 STATE = {"running": False, "done": 0, "total": 0, "error": None, "started": None}
 _lock = threading.Lock()
 
 
 # ---------------------------------------------------------------- scoring
-def _code_block(text):
-    m = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.S)
-    return max(m, key=len) if m else text
-
-
-def _run_tests(text, asserts):
-    """Pass if the largest block, all blocks together, or any single block passes the tests."""
-    blocks = re.findall(r"```(?:python|py)?[ \t]*\n(.*?)```", text, re.S)
-    candidates = [_code_block(text)]
-    if len(blocks) > 1:
-        candidates += ["\n\n".join(blocks)] + blocks
-    return 1.0 if any(_run_tests_once(c, asserts) for c in candidates) else 0.0
-
-
-def _run_tests_once(code, asserts):
-    lines = [code, ""]
-    for a in asserts:
-        try:
-            compile(a, "<t>", "eval")
-            lines.append(f"assert ({a})")
-        except SyntaxError:
-            lines.append(a)
-    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as f:
-        f.write("\n".join(lines))
-        path = f.name
-    try:
-        r = subprocess.run([sys.executable, "-I", path], capture_output=True, timeout=10)
-        return r.returncode == 0
-    except subprocess.TimeoutExpired:
-        return False
-    finally:
-        os.unlink(path)
-
-
 def _judge(prompt, reference, candidate):
-    if MOCK:
-        return 1.0, 0.0
     msg = [
         {"role": "system", "content": "You are a strict evaluator. Compare CANDIDATE to REFERENCE for the PROMPT. "
                                       "Score 1.0 if CANDIDATE is as correct and useful as REFERENCE (length alone does not matter), "
@@ -93,16 +50,14 @@ def score(item, text):
         except Exception:
             return 0.0
         return 1.0 if all(s.lower() in blob.lower() for s in chk["contains"]) else 0.5
-    if t == "pytest":
-        return _run_tests(text, chk["asserts"])
-    return None  # judged later
+    return None
 
 
 # ---------------------------------------------------------------- run
 def _one(item, run_org):
     msgs = [{"role": "user", "content": item["prompt"]}]
     base = gateway.baseline(msgs)
-    pp = gateway.handle(msgs, org=run_org, log=True)
+    pp = gateway.handle(msgs, org=run_org, log=False)
     res = {
         "id": item["id"], "category": item["category"], "prompt": item["prompt"],
         "route": "cache" if pp["source"].startswith("cache") else pp["tier"],
@@ -115,7 +70,7 @@ def _one(item, run_org):
     }
     sb, sp = score(item, base["text"]), score(item, pp["answer"])
     judge_cost = 0.0
-    if sb is None:  # open-ended: baseline is the reference
+    if item["check"]["type"] == "judge" and not MOCK:
         sp, judge_cost = _judge(item["prompt"], base["text"], pp["answer"])
         sb = 1.0
     res.update({"base_score": sb, "pp_score": sp, "judge_cost": judge_cost,
@@ -145,35 +100,102 @@ def _one_safe(item, run_org, delay):
             time.sleep(delay)
 
 
+def status():
+    with _lock:
+        return dict(STATE)
+
+
+_run_lock = threading.Lock()
+
+
+def start():
+    if not _run_lock.acquire(blocking=False):
+        return False
+
+    def worker():
+        try:
+            _run()
+        except Exception:
+            pass  # The status endpoint reports the failure without provider details.
+        finally:
+            _run_lock.release()
+
+    with _lock:
+        STATE.update(running=True, done=0, total=0, error=None)
+    try:
+        threading.Thread(target=worker, daemon=True).start()
+    except Exception:
+        with _lock:
+            STATE.update(running=False, error="Could not start benchmark")
+        _run_lock.release()
+        raise
+    return True
+
+
 def run(workers: int = int(os.getenv("BENCH_WORKERS", "2"))) -> dict:
-    items = json.load(open(os.path.join(HERE, "prompts.json")))
+    with _run_lock:
+        return _run(workers)
+
+
+def _run(workers: int = int(os.getenv("BENCH_WORKERS", "2"))) -> dict:
+    try:
+        return _run_workload(workers)
+    except Exception:
+        with _lock:
+            STATE["error"] = "Benchmark failed. Check provider and workload configuration."
+        raise
+    finally:
+        with _lock:
+            STATE["running"] = False
+
+
+def _run_workload(workers: int) -> dict:
+    with open(os.path.join(HERE, "prompts.json")) as file:
+        items = json.load(file)
     if os.getenv("BENCH_SET", "full").lower() == "quick":
         items = [i for i in items if i["id"] in QUICK_IDS]
     delay = float(os.getenv("BENCH_DELAY", "0"))
-    run_org = f"bench-{int(time.time())}"
+    run_org = f"bench-{uuid.uuid4().hex}"
     with _lock:
         STATE.update(running=True, done=0, total=len(items), error=None, started=time.time(),
                      skipped=0, last_skip=None)
-    try:
-        results = []
-        for phase in (1, 2):  # phase 2 = repeats, so the cache has something to reuse
-            batch = [i for i in items if i.get("phase", 1) == phase]
-            with ThreadPoolExecutor(workers) as ex:
-                results += [r for r in ex.map(lambda it: _one_safe(it, run_org, delay), batch) if r]
-        if not results:
-            raise RuntimeError("every prompt failed (rate limit?). Free tiers have per-minute and per-day caps: "
-                               "wait a minute, set BENCH_SET=quick and BENCH_DELAY=5, or use a paid key.")
-        summary = summarize(results)
-        summary["skipped"] = STATE.get("skipped", 0)
-        out = {"run_id": run_org, "mock": MOCK, "models": MODELS, "finished": time.time(),
-               "summary": summary, "results": results}
-        json.dump(out, open(RESULTS, "w"), indent=1)
-        return out
-    except Exception as e:  # surface in UI
-        STATE["error"] = repr(e)
-        raise
-    finally:
-        STATE["running"] = False
+    results = []
+    for phase in (1, 2):  # phase 2 = repeats, so the cache has something to reuse
+        batch = [i for i in items if i.get("phase", 1) == phase]
+        with ThreadPoolExecutor(workers) as ex:
+            results += [r for r in ex.map(lambda it: _one_safe(it, run_org, delay), batch) if r]
+    if not results:
+        raise RuntimeError("every prompt failed (rate limit?). Free tiers have per-minute and per-day caps: "
+                           "wait a minute, set BENCH_SET=quick and BENCH_DELAY=5, or use a paid key.")
+    summary = summarize(results)
+    summary["skipped"] = STATE.get("skipped", 0)
+    out = {"run_id": run_org, "mock": MOCK, "models": MODELS, "finished": time.time(),
+           "summary": summary, "results": results}
+    temp = RESULTS + ".tmp"
+    with open(temp, "w") as file:
+        json.dump(out, file, indent=1)
+    os.replace(temp, RESULTS)
+    return out
+
+def quality_summary(rows):
+    scored = [r for r in rows if r["base_score"] is not None and r["pp_score"] is not None]
+    n = len(scored)
+    bq = sum(r["base_score"] for r in scored)
+    pq = sum(r["pp_score"] for r in scored)
+    vb = sum(r["base_score"] == 1.0 for r in scored)
+    vp = sum(r["pp_score"] == 1.0 for r in scored)
+    be = sum(r["base_energy_wh"] for r in scored)
+    pe = sum(r["pp_energy_wh"] for r in scored)
+    return {
+        "scored": n, "unscored": len(rows) - n,
+        "quality_baseline_pct": bq / n * 100 if n else None,
+        "quality_promptprint_pct": pq / n * 100 if n else None,
+        "quality_retained_pct": pq / bq * 100 if bq else None,
+        "validated_baseline": vb, "validated_promptprint": vp,
+        "eva_baseline_wh": be / vb if vb else None,
+        "eva_promptprint_wh": pe / vp if vp else None,
+        "eva_reduction_pct": (1 - (pe / vp) / (be / vb)) * 100 if vb and vp and be else None,
+    }
 
 
 def summarize(results):
@@ -182,8 +204,7 @@ def summarize(results):
     pc = sum(r["pp_cost"] for r in results)
     be = sum(r["base_energy_wh"] for r in results)
     pe = sum(r["pp_energy_wh"] for r in results)
-    bq = sum(r["base_score"] for r in results)
-    pq = sum(r["pp_score"] for r in results)
+    quality_metrics = quality_summary(results)
     bg = sum(r["base_generations"] for r in results)
     pg = sum(r["pp_generations"] for r in results)
     mix = {}
@@ -191,9 +212,8 @@ def summarize(results):
         mix[r["route"]] = mix.get(r["route"], 0) + 1
     cats = {}
     for r in results:
-        c = cats.setdefault(r["category"], {"n": 0, "base_cost": 0, "pp_cost": 0, "base_q": 0, "pp_q": 0, "routes": {}})
+        c = cats.setdefault(r["category"], {"n": 0, "base_cost": 0, "pp_cost": 0, "routes": {}})
         c["n"] += 1; c["base_cost"] += r["base_cost"]; c["pp_cost"] += r["pp_cost"]
-        c["base_q"] += r["base_score"]; c["pp_q"] += r["pp_score"]
         c["routes"][r["route"]] = c["routes"].get(r["route"], 0) + 1
     s = {
         "n": n,
@@ -203,27 +223,18 @@ def summarize(results):
         "energy_saved_wh": be - pe,
         "generations_baseline": bg, "generations_promptprint": pg,
         "generations_avoided": bg - pg,
-        "quality_baseline_pct": bq / n * 100, "quality_promptprint_pct": pq / n * 100,
-        "quality_retained_pct": pq / bq * 100 if bq else 0,
+        **quality_metrics,
         "median_latency_baseline_ms": statistics.median(r["base_latency_ms"] for r in results),
         "median_latency_promptprint_ms": statistics.median(r["pp_latency_ms"] for r in results),
         "escalations": sum(r["escalated"] for r in results),
-        # Energy per Validated Answer: total energy / answers that passed their quality check.
-        # Saving energy only counts if the answers are still right.
-        "validated_baseline": sum(1 for r in results if r["base_score"] >= 1.0),
-        "validated_promptprint": sum(1 for r in results if r["pp_score"] >= 1.0),
-        "eva_baseline_wh": be / max(1, sum(1 for r in results if r["base_score"] >= 1.0)),
-        "eva_promptprint_wh": pe / max(1, sum(1 for r in results if r["pp_score"] >= 1.0)),
         "zero_llm": sum(1 for r in results if r["route"] == "local"),
         "judge_cost": sum(r["judge_cost"] for r in results),
         "mix": mix, "by_category": cats,
     }
     s["split"] = split(results)
-    s["eva_reduction_pct"] = (1 - s["eva_promptprint_wh"] / s["eva_baseline_wh"]) * 100 if s["eva_baseline_wh"] else 0
-    s["headline"] = (f"Across {n} benchmark requests, PromptPrint cut estimated energy use by "
-                     f"{s['energy_reduction_pct']:.0f}% and inference cost by {s['cost_reduction_pct']:.0f}%, "
-                     f"avoided {s['generations_avoided']} model generations, and kept "
-                     f"{s['quality_retained_pct']:.0f}% of baseline answer quality.")
+    s["headline"] = (f"Completed {n} benchmark requests. "
+                     f"Estimated energy change: {-s['energy_reduction_pct']:+.1f}%. "
+                     f"Paired quality scores available for {s['scored']} requests.")
     return s
 
 
@@ -239,16 +250,11 @@ def split(results):
             continue
         bc, pc = sum(r["base_cost"] for r in rows), sum(r["pp_cost"] for r in rows)
         be, pe = sum(r["base_energy_wh"] for r in rows), sum(r["pp_energy_wh"] for r in rows)
-        bq, pq = sum(r["base_score"] for r in rows), sum(r["pp_score"] for r in rows)
-        vb = sum(1 for r in rows if r["base_score"] >= 1.0)
-        vp = sum(1 for r in rows if r["pp_score"] >= 1.0)
         out[name] = {
             "n": len(rows), "cost_baseline": bc, "cost_promptprint": pc,
             "cost_reduction_pct": (1 - pc / bc) * 100 if bc else 0,
             "energy_reduction_pct": (1 - pe / be) * 100 if be else 0,
-            "quality_retained_pct": pq / bq * 100 if bq else 0,
-            "validated_baseline": vb, "validated_promptprint": vp,
-            "eva_reduction_pct": (1 - (pe / max(1, vp)) / (be / max(1, vb))) * 100 if be else 0,
+            **quality_summary(rows),
             "share_of_baseline_cost_pct": 0.0,
             "generations_avoided": sum(r["base_generations"] - r["pp_generations"] for r in rows),
         }
@@ -261,11 +267,8 @@ def split(results):
 def latest():
     if not os.path.exists(RESULTS):
         return None
-    out = json.load(open(RESULTS))
-    skipped = out.get("summary", {}).get("skipped", 0)
-    out["summary"] = summarize(out["results"])  # recompute so new metrics apply to old runs
-    out["summary"]["skipped"] = skipped
-    return out
+    with open(RESULTS) as file:
+        return json.load(file)
 
 
 if __name__ == "__main__":

@@ -16,16 +16,21 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, as
 
 def _safe_eval(expr: str) -> float:
     """Evaluate + - * / ** % ( ) on numbers only. Anything else raises."""
+    def bounded(value):
+        if not isinstance(value, (int, float)) or not math.isfinite(value) or abs(value) > 1e100:
+            raise ValueError("numeric result outside supported range")
+        return value
+
     def ev(n):
         if isinstance(n, ast.Expression):
             return ev(n.body)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)):
-            return n.value
+            return bounded(n.value)
         if isinstance(n, ast.BinOp) and type(n.op) in _OPS:
             left, right = ev(n.left), ev(n.right)
             if isinstance(n.op, ast.Pow) and abs(right) > 100:
                 raise ValueError("exponent too large")
-            return _OPS[type(n.op)](left, right)
+            return bounded(_OPS[type(n.op)](left, right))
         if isinstance(n, ast.UnaryOp) and type(n.op) in _OPS:
             return _OPS[type(n.op)](ev(n.operand))
         raise ValueError("unsupported expression")
@@ -44,7 +49,7 @@ def _num(s: str) -> float:
     return float(s.replace(",", ""))
 
 
-NUM = r"-?\d[\d,]*(?:\.\d+)?"
+NUM = r"-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 
 # (from-unit aliases, to-unit aliases, function, pretty from, pretty to)
 _UNITS = [
@@ -64,7 +69,7 @@ _UNITS = [
 
 
 def _percent(p):
-    m = re.search(rf"(?:what\s+is\s+|what's\s+|calculate\s+|compute\s+)?({NUM})\s*%\s*of\s*\$?({NUM})", p)
+    m = re.fullmatch(rf"(?:what\s+is\s+|what's\s+|calculate\s+|compute\s+)?({NUM})\s*%\s*of\s*\$?({NUM})\??", p)
     if m:
         a, b = _num(m.group(1)), _num(m.group(2))
         val = a / 100 * b
@@ -88,7 +93,7 @@ def _arith(p):
 
 
 def _sqrt(p):
-    m = re.search(rf"(?:square\s+root\s+of|sqrt\s*\(?)\s*({NUM})\)?", p)
+    m = re.fullmatch(rf"(?:what is (?:the )?)?(?:square\s+root\s+of|sqrt\s*\(?)\s*({NUM})\)?\??", p)
     if m:
         v = _num(m.group(1))
         if v < 0:
@@ -100,7 +105,7 @@ def _sqrt(p):
 
 def _convert(p):
     for frm, to, fn, pf, pt in _UNITS:
-        m = re.search(rf"(?:convert\s+)?({NUM})\s*(?:{frm})\s+(?:to|in|into)\s+(?:{to})\b", p)
+        m = re.fullmatch(rf"(?:convert\s+)?({NUM})\s*(?:{frm})\s+(?:to|in|into)\s+(?:{to})\??", p)
         if m:
             v = _num(m.group(1))
             out = fn(v)
