@@ -12,12 +12,12 @@ from config import API_KEY, EMBED_MODEL, MOCK, MODELS, REASONING_EFFORT
 client = None
 if not MOCK:
     from openai import OpenAI, BadRequestError
-    client = OpenAI(api_key=API_KEY)
+    client = OpenAI(api_key=API_KEY, timeout=20.0, max_retries=0)
 
 _effort_supported: dict[str, bool] = {}
 
 
-def _retry(fn, tries: int = int(os.getenv("RETRY_TRIES", "8"))):
+def _retry(fn, tries: int = int(os.getenv("RETRY_TRIES", "3"))):
     """Retry on rate limits / transient errors (free tiers return 429 often)."""
     delay = 2.0
     for i in range(tries):

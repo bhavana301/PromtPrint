@@ -1,10 +1,14 @@
 """PromptPrint API and local UI."""
+import base64
+import binascii
 import hmac
 import ipaddress
 import json
 import os
 import time
 import uuid
+from threading import BoundedSemaphore
+from contextlib import contextmanager
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -20,9 +24,33 @@ import impact
 import xray
 from config import (BUDGET_WARN_AT, ORG_BUDGETS_G_CO2, CARBON_G_PER_KWH, MOCK, MODELS, PRICING, WATER_L_PER_KWH, WH_PER_1K_TOKENS)
 
-app = FastAPI(title="PromptPrint", version="1.0")
+app = FastAPI(title="PromptPrint", version="1.1")
 ACCESS_TOKEN = os.getenv("PROMPTPRINT_ACCESS_TOKEN", "").strip()
 MAX_BODY_BYTES = 2 * 1024 * 1024
+MAX_IN_FLIGHT = int(os.getenv("PROMPTPRINT_MAX_IN_FLIGHT", "8"))
+if MAX_IN_FLIGHT < 1:
+    raise ValueError("PROMPTPRINT_MAX_IN_FLIGHT must be positive")
+_IN_FLIGHT = BoundedSemaphore(MAX_IN_FLIGHT)
+
+
+@contextmanager
+def inference_slot():
+    if not _IN_FLIGHT.acquire(blocking=False):
+        raise HTTPException(503, "Inference capacity reached", headers={"Retry-After": "2"})
+    try:
+        yield
+    finally:
+        _IN_FLIGHT.release()
+
+
+def browser_credentials(value):
+    if not value.startswith("Basic "):
+        return False
+    try:
+        decoded = base64.b64decode(value[6:], validate=True)
+    except (ValueError, binascii.Error):
+        return False
+    return hmac.compare_digest(decoded, f"promptprint:{ACCESS_TOKEN}".encode())
 ORG_PATTERN = r"^[a-zA-Z0-9][a-zA-Z0-9_.:% -]{0,63}$"
 
 
@@ -54,11 +82,14 @@ class ApiBoundary:
         local = (request.client and is_loopback(request.client.host)
                  and (hostname == "localhost" or is_loopback(hostname))
                  and not any(name in request.headers for name in ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto")))
+        same_origin = (origin is None or origin == f"{request.url.scheme}://{host}")
+        browser_safe = same_origin and request.headers.get("sec-fetch-site") != "cross-site"
         if ACCESS_TOKEN:
-            supplied = request.headers.get("authorization", "").encode()
-            allowed = hmac.compare_digest(supplied, f"Bearer {ACCESS_TOKEN}".encode())
+            supplied = request.headers.get("authorization", "")
+            bearer = hmac.compare_digest(supplied.encode(), f"Bearer {ACCESS_TOKEN}".encode())
+            allowed = bearer or (browser_safe and browser_credentials(supplied))
         else:
-            allowed = local and (origin is None or origin == f"{request.url.scheme}://{host}")
+            allowed = local and browser_safe
 
         async def private_send(message):
             if message["type"] == "http.response.start":
@@ -66,7 +97,8 @@ class ApiBoundary:
             await send(message)
 
         if not allowed:
-            response = JSONResponse({"detail": "API access denied"}, status_code=401 if ACCESS_TOKEN else 403)
+            challenge = {"WWW-Authenticate": 'Basic realm="PromptPrint"'} if ACCESS_TOKEN else {}
+            response = JSONResponse({"detail": "API access denied"}, status_code=401 if ACCESS_TOKEN else 403, headers=challenge)
             await response(scope, receive, private_send)
             return
 
@@ -128,6 +160,18 @@ def live():
     return FileResponse(os.path.join(STATIC, "live.html"))
 
 
+@app.get("/healthz")
+def health():
+    return {"status": "ok", "mode": "mock" if MOCK else "live"}
+
+
+@app.get("/readyz")
+def ready():
+    if not db.ready():
+        return JSONResponse({"status": "unavailable"}, status_code=503)
+    return {"status": "ready", "mode": "mock" if MOCK else "live"}
+
+
 @app.get("/api/config")
 def config():
     return {"mock": MOCK, "models": MODELS,
@@ -169,10 +213,11 @@ class Ask(BaseModel):
 @app.post("/api/ask")
 def ask(body: Ask):
     msgs = [{"role": "user", "content": body.prompt}]
-    if not body.compare:
-        return {"promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
-    return {"baseline": gateway.baseline(msgs),
-            "promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
+    with inference_slot():
+        if not body.compare:
+            return {"promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
+        return {"baseline": gateway.baseline(msgs),
+                "promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
 
 
 @app.get("/api/stats")
@@ -228,7 +273,7 @@ class Message(BaseModel):
 
 
 class Completion(BaseModel):
-    model: str = Field(default="promptprint-auto", max_length=128)
+    model: Literal["promptprint-auto"] = "promptprint-auto"
     messages: list[Message] = Field(min_length=1, max_length=32)
     user: str | None = Field(default=None, pattern=ORG_PATTERN)
     stream: bool = False
@@ -240,12 +285,16 @@ def chat_completions(body: Completion, x_promptprint_org: str | None = Header(de
     if not any(message["role"] == "user" for message in msgs):
         raise HTTPException(422, "At least one user message is required")
     org = x_promptprint_org or body.user or "api"
-    r = gateway.handle(msgs, org=org)
+    with inference_slot():
+        r = gateway.handle(msgs, org=org)
     cid = f"chatcmpl-pp-{uuid.uuid4().hex[:12]}"
     meta = {"route": "cache" if r["source"].startswith("cache") else r["tier"], "model": r["model"],
             "budget": r["budget"], "budget_capped": r["budget_capped"], "quality_passed": r["quality_passed"],
             "energy_wh": r["energy_wh"], "cost_usd": r["total_cost"], "baseline_cost_usd": r["baseline_cost"],
             "saved_pct": round(r["saved_pct"], 1), "reasons": r["reasons"]}
+    meta["mock"] = MOCK
+    pt = r["prompt_tokens"] if r["source"] == "model" else 0
+    ct = r["completion_tokens"] if r["source"] == "model" else 0
     headers = {"X-PromptPrint-Route": meta["route"], "X-PromptPrint-Saved-Pct": str(meta["saved_pct"]),
                "X-PromptPrint-Budget": meta["budget"]}
     if body.stream:
@@ -258,8 +307,7 @@ def chat_completions(body: Completion, x_promptprint_org: str | None = Header(de
     return JSONResponse({
         "id": cid, "object": "chat.completion", "created": int(time.time()), "model": r["model"],
         "choices": [{"index": 0, "message": {"role": "assistant", "content": r["answer"]}, "finish_reason": "stop"}],
-        "usage": {"prompt_tokens": r["prompt_tokens"], "completion_tokens": r["completion_tokens"],
-                  "total_tokens": r["prompt_tokens"] + r["completion_tokens"]},
+        "usage": {"prompt_tokens": pt, "completion_tokens": ct, "total_tokens": pt + ct},
         "promptprint": meta,
     }, headers=headers)
 

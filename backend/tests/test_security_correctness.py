@@ -123,6 +123,45 @@ class ApiTests(unittest.TestCase):
         self.assertIn("data: [DONE]", stream.text)
 
 
+    def test_browser_authentication_and_cross_site_rejection(self):
+        import base64
+        auth = "Basic " + base64.b64encode(b"promptprint:test-token").decode()
+        with patch.object(main, "ACCESS_TOKEN", "test-token"):
+            response = self.client.get("/healthz")
+            self.assertEqual(response.status_code, 401)
+            self.assertIn("Basic", response.headers["www-authenticate"])
+            self.assertEqual(self.client.get("/readyz", headers={"Authorization": auth}).status_code, 200)
+            self.assertEqual(self.client.post("/api/reset", headers={
+                "Authorization": auth, "Origin": "https://other.example",
+                "Sec-Fetch-Site": "cross-site"}).status_code, 401)
+
+    def test_inference_backpressure(self):
+        from threading import BoundedSemaphore
+        slot = BoundedSemaphore(1)
+        slot.acquire()
+        with patch.object(main, "_IN_FLIGHT", slot):
+            res = self.client.post("/api/ask", json={"prompt": "18% of 2450"})
+            self.assertEqual(res.status_code, 503)
+            self.assertEqual(res.headers["retry-after"], "2")
+            slot.release()
+            self.assertEqual(self.client.post("/api/ask", json={"prompt": "18% of 2450"}).status_code, 200)
+
+    def test_model_contract_and_cache_usage(self):
+        payload = {"model": "wrong-model", "messages": [{"role": "user", "content": "Correct the spelling: accomodation"}]}
+        self.assertEqual(self.client.post("/v1/chat/completions", json=payload).status_code, 422)
+        payload["model"] = "promptprint-auto"
+        first = self.client.post("/v1/chat/completions", json=payload).json()
+        second = self.client.post("/v1/chat/completions", json=payload).json()
+        self.assertEqual(first["promptprint"]["route"], "nano")
+        self.assertEqual(second["promptprint"]["route"], "cache")
+        self.assertEqual(second["usage"]["total_tokens"], 0)
+        self.assertTrue(second["promptprint"]["mock"])
+
+    def test_readiness_failure(self):
+        with patch.object(db, "ready", return_value=False):
+            self.assertEqual(self.client.get("/readyz").status_code, 503)
+
+
 class RoutingTests(unittest.TestCase):
     def test_compound_requests_go_to_model(self):
         for prompt in (

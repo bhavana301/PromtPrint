@@ -1,0 +1,20 @@
+services:
+  promptprint:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      PROMPTPRINT_ACCESS_TOKEN: ${PROMPTPRINT_ACCESS_TOKEN:?Set a local access token}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      PROMPTPRINT_MOCK: ${PROMPTPRINT_MOCK:-0}
+      DB_PATH: /data/promptprint.db
+    volumes:
+      - promptprint-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,urllib.request; r=urllib.request.Request('http://127.0.0.1:8000/readyz',headers={'Authorization':'Bearer '+os.environ['PROMPTPRINT_ACCESS_TOKEN']}); urllib.request.urlopen(r,timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  promptprint-data:

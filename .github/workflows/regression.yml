@@ -39,3 +39,16 @@ jobs:
           name: mock-routing-experiment
           path: backend/data/ci-report.json
           retention-days: 14
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t promptprint-ci .
+      - run: docker run -d --name promptprint-ci -p 127.0.0.1:8000:8000 -e PROMPTPRINT_MOCK=1 -e PROMPTPRINT_ACCESS_TOKEN=ci-only promptprint-ci
+      - run: |
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS -H 'Authorization: Bearer ci-only' http://localhost:8000/readyz
+          curl -fsS -H 'Authorization: Bearer ci-only' -H 'Content-Type: application/json' -d '{"model":"promptprint-auto","messages":[{"role":"user","content":"18% of 2450"}]}' http://localhost:8000/v1/chat/completions | python -c 'import sys,json; r=json.load(sys.stdin); assert r["choices"][0]["message"]["content"]=="441"; assert r["usage"]["total_tokens"]==0'
+      - if: always()
+        run: docker logs promptprint-ci || true
