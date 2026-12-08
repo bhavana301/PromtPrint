@@ -60,6 +60,15 @@ PROMPTPRINT_MOCK=1 PROMPTPRINT_SHADOW_POLICY=data/calibrated-policy.json uvicorn
 
 The seeded 1,080-observation synthetic workload validates the policy mechanism; it does not measure provider quality or savings.
 
+### Quality, cost and latency frontier
+
+The [Pareto evaluation](docs/pareto-routing.md) compares candidate policies on a dedicated selection split, then evaluates the chosen policy on an untouched test split. A candidate must satisfy minimum quality confidence, a replay p95 ceiling and minimum learned coverage before it is eligible. If none qualifies, no learned policy is selected.
+
+```sh
+cd backend
+python pareto_experiment.py --synthetic --quality .9 --p95-ms 650
+```
+
 ## Deploy the gateway
 
 Run the containerized service with persistent storage, authenticated browser and API access, readiness checks and bounded interactive inference concurrency.

@@ -44,7 +44,11 @@ def shadow(prompt, messages, route, cap):
                 return {"status":"incompatible"}
         elif p["fingerprint"]!=fingerprint() or p["source"]!=("provider_mock" if MOCK else "provider_live"):
             return {"status":"incompatible"}
-        result = recommend(p,features(prompt,route),cap)
+        objective = p.get("routing_objective", {})
+        result = recommend(p,features(prompt,route),cap,
+                           latency_weight=objective.get("latency_weight", 0.),
+                           energy_weight=objective.get("energy_weight", 0.),
+                           max_p95_ms=objective.get("max_p95_ms"))
         return {"status":"recommendation" if result else "abstain","policy_id":digest,
                 "source":p["source"],"actual_start":route["tier"],"recommendation":result}
     except (OSError, ValueError, KeyError, TypeError, OverflowError):

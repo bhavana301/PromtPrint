@@ -97,7 +97,7 @@ def train(rows, min_quality=.8, min_support=30):
             "feature_max": x.max(axis=0).tolist()}
 
 
-def recommend(policy, x, cap="full", latency_weight=0., energy_weight=0.):
+def recommend(policy, x, cap="full", latency_weight=0., energy_weight=0., max_p95_ms=None):
     """Abstain outside training feature ranges or without calibration evidence.
 
     Weights convert milliseconds and estimated Wh to cost-equivalent units.
@@ -108,6 +108,8 @@ def recommend(policy, x, cap="full", latency_weight=0., energy_weight=0.):
         return None
     if not math.isfinite(latency_weight) or not math.isfinite(energy_weight) or min(latency_weight, energy_weight) < 0:
         raise ValueError("Invalid objective weights")
+    if max_p95_ms is not None and (not math.isfinite(max_p95_ms) or max_p95_ms <= 0):
+        raise ValueError("Invalid latency ceiling")
     if np.any(x < _vector(policy["feature_min"])-1e-9) or np.any(x > _vector(policy["feature_max"])+1e-9):
         return None
     eligible = []
@@ -117,11 +119,15 @@ def recommend(policy, x, cap="full", latency_weight=0., energy_weight=0.):
         cell = model["bins"].get(_bin(p))
         if not cell or cell["n"] < policy["min_support"] or cell["quality_lower_bound"] < policy["min_quality"]:
             continue
+        if max_p95_ms is not None and cell["p95_replayed_latency_ms"] > max_p95_ms:
+            continue
         objective = (cell["mean_cost"] + latency_weight*cell["p95_replayed_latency_ms"]
                      + energy_weight*cell["mean_estimated_energy_wh"])
         eligible.append((objective, -TIERS.index(tier), {"tier": tier, "raw_probability": p,
             "calibrated_pass_rate": cell["pass_rate"], "quality_lower_bound": cell["quality_lower_bound"],
-            "calibration_support": cell["n"], "estimated_cost": cell["mean_cost"]}))
+            "calibration_support": cell["n"], "estimated_cost": cell["mean_cost"],
+            "estimated_p95_ms": cell["p95_replayed_latency_ms"],
+            "estimated_energy_wh": cell["mean_estimated_energy_wh"]}))
     return min(eligible, key=lambda t: t[:2])[2] if eligible else None
 
 
