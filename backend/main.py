@@ -9,6 +9,9 @@ import time
 import uuid
 from threading import BoundedSemaphore
 from contextlib import contextmanager
+from functools import partial
+
+import anyio
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -31,6 +34,7 @@ MAX_IN_FLIGHT = int(os.getenv("PROMPTPRINT_MAX_IN_FLIGHT", "8"))
 if MAX_IN_FLIGHT < 1:
     raise ValueError("PROMPTPRINT_MAX_IN_FLIGHT must be positive")
 _IN_FLIGHT = BoundedSemaphore(MAX_IN_FLIGHT)
+_INFERENCE_WORKERS = anyio.CapacityLimiter(MAX_IN_FLIGHT)
 
 
 @contextmanager
@@ -41,6 +45,13 @@ def inference_slot():
         yield
     finally:
         _IN_FLIGHT.release()
+
+
+async def run_inference(fn, *args, **kwargs):
+    # Admission happens before dispatch, so overload does not queue behind
+    # inference in the shared worker pool used by health and stats handlers.
+    with inference_slot():
+        return await anyio.to_thread.run_sync(partial(fn, *args, **kwargs), limiter=_INFERENCE_WORKERS)
 
 
 def browser_credentials(value):
@@ -211,13 +222,16 @@ class Ask(BaseModel):
 
 
 @app.post("/api/ask")
-def ask(body: Ask):
+async def ask(body: Ask):
+    return await run_inference(_ask, body)
+
+
+def _ask(body):
     msgs = [{"role": "user", "content": body.prompt}]
-    with inference_slot():
-        if not body.compare:
-            return {"promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
-        return {"baseline": gateway.baseline(msgs),
-                "promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
+    if not body.compare:
+        return {"promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
+    return {"baseline": gateway.baseline(msgs),
+            "promptprint": gateway.handle(msgs, org=body.org, use_cache=body.use_cache)}
 
 
 @app.get("/api/stats")
@@ -280,13 +294,12 @@ class Completion(BaseModel):
 
 
 @app.post("/v1/chat/completions")
-def chat_completions(body: Completion, x_promptprint_org: str | None = Header(default=None, pattern=ORG_PATTERN)):
+async def chat_completions(body: Completion, x_promptprint_org: str | None = Header(default=None, pattern=ORG_PATTERN)):
     msgs = [message.model_dump() for message in body.messages]
     if not any(message["role"] == "user" for message in msgs):
         raise HTTPException(422, "At least one user message is required")
     org = x_promptprint_org or body.user or "api"
-    with inference_slot():
-        r = gateway.handle(msgs, org=org)
+    r = await run_inference(gateway.handle, msgs, org=org)
     cid = f"chatcmpl-pp-{uuid.uuid4().hex[:12]}"
     meta = {"route": "cache" if r["source"].startswith("cache") else r["tier"], "model": r["model"],
             "budget": r["budget"], "budget_capped": r["budget_capped"], "quality_passed": r["quality_passed"],

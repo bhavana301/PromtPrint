@@ -69,6 +69,17 @@ cd backend
 python pareto_experiment.py --synthetic --quality .9 --p95-ms 650
 ```
 
+## Concurrent serving benchmark
+
+Admission is checked before dispatch to a dedicated inference worker limiter. Excess requests receive HTTP 503 with Retry-After rather than waiting behind model calls. The local mock load harness measures HTTP throughput, successful-response and rejection latency separately, checks accounting, and verifies recovery.
+
+```sh
+cd backend
+python load_benchmark.py --capacity 4 --requests 48 --concurrency 1 4 16
+```
+
+See [benchmark methodology](docs/load-testing.md). The harness launches an isolated mock process and never calls a live provider.
+
 ## Deploy the gateway
 
 Run the containerized service with persistent storage, authenticated browser and API access, readiness checks and bounded interactive inference concurrency.
