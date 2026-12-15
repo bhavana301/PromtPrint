@@ -4,6 +4,10 @@ A request to calculate 18% of 2,450 should not consume an inference budget. A di
 
 Built during the OpenAI Collective at NYU hackathon, December 2026.
 
+**My part:** two-person team. I built the gateway, routing, cache and benchmark during the hackathon, and afterwards the calibrated and Pareto routing policies and the concurrent-serving work. Praneeth Kadem built the dashboard, X-Ray, budget and judge views. Details in [Contributions](#contributions).
+
+**Try it:** [run locally without an API key](#run-without-a-provider-key) or [deploy with Docker](#deploy-the-gateway).
+
 **Deterministic execution · Safety-gated caching · Adaptive model routing · Quality-aware escalation · Inference observability**
 
 | Capability | Implementation |
